@@ -7,9 +7,9 @@
  * sync creates a second directory whenever an editor rewords or re-cases a
  * lesson title upstream, and the old one is never cleaned up. Two directories
  * that differ only in case also collide on a case-insensitive filesystem,
- * which is the macOS default — this is exactly how the courses repo ended up
- * with 508 duplicate lesson-directory pairs (fixed there in a one-time
- * cleanup; see chainguard-dev/courses tools/dedupe-lesson-dirs.mjs).
+ * which is the macOS default — this is exactly how one content repository
+ * ended up with hundreds of duplicate lesson-directory pairs (fixed there in
+ * a one-time cleanup).
  *
  * So the id decides the directory, same as at the course level. Unlike
  * course ids, a lesson's id -> slug history doesn't need a directory scan to

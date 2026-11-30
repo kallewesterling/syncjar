@@ -28,10 +28,12 @@ Each course is written to `COURSE_CONTENT_PATH` (default `local-skilljar/`):
 ├── lessons-meta.json      # its lessons, in order, with their content items
 └── lessons/
     └── <lesson>/
-        └── content-<content_item_id>.html
+        └── <header>-<content_item_id>.html
 ```
 
-Every HTML content item becomes its own file. Items that aren't HTML, such
+Every HTML content item becomes its own file, named after the item's header
+(`Overview-<content_item_id>.html`), or `content-<content_item_id>.html` when
+it has none. Items that aren't HTML, such
 as quizzes, assets and ratings, have no file. They are listed under
 `non_html_items` in `lessons-meta.json`, so tools that read the files can
 rely on every entry in `content_items` having one.

@@ -14,6 +14,13 @@ and version scheme in `CLAUDE.md`.
 
 ## [Unreleased]
 
+### Fixed
+
+- The README and docs said content files are named
+  `content-<content_item_id>.html`. They are named after the item's header,
+  `<header>-<content_item_id>.html`, and only start with `content-` when the
+  item has no header.
+
 ## [2.3.1] - 2026-11-26
 
 ### Added

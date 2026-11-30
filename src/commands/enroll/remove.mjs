@@ -9,7 +9,7 @@
  *
  * DRY RUN BY DEFAULT. Nothing is written without --confirm.
  *
- *   syncjar enroll:remove --course "Intro to Chainguard" --domain courses.example.com --in emails.csv
+ *   syncjar enroll:remove --course "Getting Started" --domain courses.example.com --in emails.csv
  *   syncjar enroll:remove --course <id> --email someone@example.com --confirm
  */
 import 'dotenv/config';

@@ -137,7 +137,7 @@ So when adding a call:
 
 ## API paths: no `/v1` prefix
 
-`skilljar-client.mjs` sets `baseURL` to `https://api.skilljar.com/v1`. Paths passed
+`src/lib/skilljar/client.mjs` sets `baseURL` to `https://api.skilljar.com/v1`. Paths passed
 to the client must therefore be **relative to that**:
 
 - ✅ `client.get('/groups/{id}/users')`
@@ -417,7 +417,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
 **And build the Skilljar client lazily, not at module scope.**
 `createSkilljarClient()` throws when `SKILLJAR_API_KEY` is unset, so an eager
 one makes the module unimportable on any machine without a `.env` — which
-is every CI runner. `sync-users.mjs` did exactly that, and the whole suite
+is every CI runner. `src/commands/sync/users.mjs` did exactly that, and the whole suite
 passed locally and failed on its first CI run.
 `test/import-without-credentials.test.mjs` now imports every module under
 `src/lib/`, plus the two importable commands, in a child process with the key
@@ -478,7 +478,7 @@ no field, pull keeps the file, warns, and exits 1.
 
 ## `modified_at` tracks dashboard edits, not API edits — keep it non-load-bearing
 
-`push` skips courses recorded as in sync (`push-state.mjs`), keyed on a local
+`push` skips courses recorded as in sync (`src/lib/push/state.mjs`), keyed on a local
 content hash *and* the course's upstream `modified_at`. It is tempting to lean
 harder on that timestamp — to skip on it alone, or to use it to decide what to
 pull. Don't: it misses every edit made through the API.
@@ -636,7 +636,7 @@ What writes these, and from where:
 | `push:published-settings` | `hidden`, `strict_enforce_group_visibility` | each course's and path's `published.json`, per domain |
 
 All four share `src/lib/push/settings.mjs` (planning and read-back) and
-`settings-run.mjs` (branch guard, one prompt, stop at the first failed write).
+`src/lib/push/settings-run.mjs` (branch guard, one prompt, stop at the first failed write).
 Each reads every written record back and fails on a value that did not land
 or any other field that moved. `push:course-settings` allows `course_time` to
 move when a display flag was written, and `push:published-settings` ignores
@@ -780,7 +780,7 @@ upstream at all, so that line is telling you nothing about how current it is.
 
 The same applies to the **course content repo** — `push` reads content from
 `COURSE_CONTENT_PATH`, so its branch is what decides what lands in Skilljar.
-The branch guard in `sync-local-to-skilljar.mjs` checks *which* branch that repo
+The branch guard `push` uses (`src/lib/branch-guard.mjs`) checks *which* branch that repo
 is on, but not whether it is up to date, so a stale local `dev` still overwrites.
 
 ### Clones predating the 2026-09 history rewrite are on orphaned commits
@@ -806,9 +806,10 @@ Delete this section once every working clone is known to postdate the rewrite.
 
 ## The user export used to be silently partial (fixed)
 
-`sync-users.mjs` skipped users whose per-user cache file already existed without
-adding them to `processed`, and `processed` was what got written to
-`user-progress.json` — the file `export-users-to-csv.mjs` reads. So every re-run
+`sync:users` (`src/commands/sync/users.mjs`) skipped users whose per-user cache
+file already existed without adding them to `processed`, and `processed` was
+what got written to `user-progress.json` — the file `export:users`
+(`src/commands/export/users.mjs`) reads. So every re-run
 produced a CSV covering only the users fetched that run. In this repo it had
 degraded to 36 of 1,764 users, a 2% export that looked like a clean result.
 

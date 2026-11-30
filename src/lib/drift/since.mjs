@@ -15,7 +15,7 @@ import { promisify } from 'util';
 
 const execFileAsync = promisify(execFile);
 
-// Subjects seen on pulls in chainguard-dev/courses, e.g.
+// Subjects seen on pulls in a content repository, e.g.
 // "chore(content): sync Skilljar → courses/", "Sync Skilljar content (#312)",
 // "sync: first pull with quiz support", "content: pull the 13 course descriptions".
 // The nightly bot also authors link-fix commits, so the author says nothing.
