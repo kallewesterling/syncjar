@@ -36,9 +36,12 @@ throwaway objects in late 2026. Skilljar may change any of it.
 
 - **A dashboard edit moves `modified_at`** on the course, in v1 and v2, and
   on the lesson in v2.
-- **An edit through the API moves nothing:** no course or lesson timestamp,
-  and v2's `filter[updated_since]` doesn't list the lesson. So timestamps
-  can't detect another API client's writes.
+- **A content edit through the API moves nothing:** no course or lesson
+  timestamp, and v2's `filter[updated_since]` doesn't list the lesson. So
+  timestamps can't detect another API client's writes.
+- **Creating a lesson through the API does move the course's `modified_at`.**
+  Creating a content item doesn't. Deleting the newest lesson moved it back
+  to an earlier time.
 - **The v2 audit log records dashboard actions only.** API writes don't
   appear in it. Its `channel` field is null on older events, so don't
   filter on it.
@@ -54,6 +57,27 @@ throwaway objects in late 2026. Skilljar may change any of it.
   except in the dashboard.
 - **Deleting a course in the dashboard leaves its lessons readable**, still
   listed under the course id, and its quizzes untouched.
+
+## Creating courses and lessons
+
+- **`POST /courses`, `POST /lessons` and `POST /lessons/{id}/content-items`
+  work with the fields the specification marks required.** `MODULAR` and
+  `SECTION` lessons both work, and gaps in `order` are kept.
+- **HTML comes back as sent**, `<pre>` whitespace included, apart from
+  trimming at the ends.
+- **A content item's `header` can never be blank**, on create or by a later
+  `PATCH`.
+- **Two lessons in a course can't share an `order`.** A `PATCH` to a taken
+  value is a `400`. Swap two lessons through a free value.
+- **`DELETE /lessons/{id}` removes the lesson's content items too.** Nothing
+  stays readable, which makes deleting the lessons and then the course a
+  clean rollback.
+- **Publishing a course** (`POST /domains/{d}/published-courses`) needs a
+  slug with at least one hyphen that no other course on the domain uses, and
+  a course can be published only once per domain.
+- **Unpublishing** (`DELETE /domains/{d}/published-courses/{id}`) leaves no
+  row behind and frees the slug at once. The course itself remains. The
+  specification calls it irreversible.
 
 ## Quizzes
 

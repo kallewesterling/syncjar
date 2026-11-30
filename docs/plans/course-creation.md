@@ -1,6 +1,8 @@
 # Plan: create courses, lessons and content items from local files
 
-Status: proposal, 2026-11-30. Not started.
+Status: Phase 0 done on 2026-11-30, and all seven experiments ran. Steps 3
+and 4 passed, so the plan stands. The results are in `CLAUDE.md` under
+"Course writes". Phase 1 not started.
 
 ## For the agent picking this up
 
@@ -139,6 +141,11 @@ which already exists. Then run `pull:slugs` (or have the command do it), so
 existing settings machinery (`settings-run.mjs`): a diff, a prompt, then a
 read-back. Kept out of `push:lesson-settings` for the reason
 `lesson-settings.mjs` gives.
+
+Two lessons in a course can't share an `order` (Phase 0), so a write to a
+value another lesson holds is a 400. Plan the writes so that each one goes
+to a free value: move a lesson out of the way first, for example to an
+unused order, and then into place.
 
 ## Out of scope
 

@@ -501,6 +501,9 @@ content items carry no timestamp of their own. So v2's lesson timestamps,
 new as they are, cannot drive an incremental pull either: a `push` from
 another checkout is invisible to them.
 
+Creating lessons through the API is the exception found so far: it moves the
+course's `modified_at` (see "Course writes"). Content edits still move nothing.
+
 So the timestamp catches dashboard edits and misses API edits, and the audit
 log (below) has the same blind spot. A `push` from another checkout, or any
 other API client, shows up in neither. The current design is safe anyway, because **a skipped course is
@@ -668,6 +671,72 @@ once.
 than hardcoding one organisation's values: when one value covers at least 90%
 of records (`--threshold`), every record with another value is listed. Truly
 split settings such as `hidden` are reported as varying.
+
+## Course writes: creating courses, lessons and content items
+
+Phase 0 of `docs/plans/course-creation.md`, run on 2026-11-30 with the v1 key
+against two throwaway courses, published only hidden and only on the staging
+domain, and deleted afterwards. Every course, every course's lessons and
+every published-course row on both domains were snapshotted before and diffed
+after; none moved, `modified_at` included. Nothing here is built yet.
+
+- **`POST /courses` with only `title`, `short_description` and
+  `enforce_sequential_navigation`** returned 201. A separate read matched the
+  response field for field. The course appears in `GET /courses` at once and
+  has no published-course row on any domain until one is made.
+- **`POST /lessons`** with `course_id`, `type`, `order` and `title` returned
+  201 for `MODULAR` and `SECTION`. Gapped orders (10, 20, 30, 40) read back as
+  sent.
+- **`POST /lessons/{id}/content-items`** with `type: HTML`, `header`, `order`
+  and `content_html` returned 201. The body read back identical, `<pre>`
+  whitespace and tabs included, except that a trailing newline was trimmed
+  (strings are trimmed; see "Settings writes"). Both the per-item GET and the
+  list with `include_content` returned it.
+- **`header` can't be blanked later either**: a `PATCH` with `header: ''` is
+  a 400, "This field may not be blank.", as on create.
+- **`DELETE /lessons/{id}` takes its content items with it.** It returned
+  204. Then the lesson, its item list and the item all read 404, and the
+  lesson left `GET /lessons?course_id=`. Unlike a course delete, it leaves
+  nothing readable behind. So a failed create can be rolled back by deleting
+  its lessons, and then the course.
+- **Two lessons in a course can't share an `order`.** A `PATCH` to a taken
+  value is a 400, `{"order_id": ["Lesson already exists with order=30."]}`,
+  and changes nothing. A swap goes through a free value: three PATCHes, all
+  200, and the read-back showed the swap. Phase 3 of the plan must order its
+  writes that way.
+- **Creating lessons moves the course's `modified_at`**, which no API content
+  edit does (see "`modified_at` tracks dashboard edits"). After four lesson
+  creates it read the time of the last one. Creating a content item did not
+  move it. Deleting the newest lesson moved it *back*, to about the time of
+  the lesson created before it, which is consistent with the course's
+  `modified_at` being the latest of its own and its lessons' times. That is a
+  reading of two data points, not an established rule.
+- **`POST /domains/{d}/published-courses`** with `course: { id }`, `slug` and
+  `hidden: true` returned 201: `hidden` true, `registration_required` true,
+  `offer.registration_open` true, `unique_progress_per_enrollment` true,
+  `allow_self_service_reenroll` false, `course_url` built from the slug. The
+  record has no `live` field.
+- **Publishing refuses**, each as a 400 that writes nothing:
+  - a slug without a hyphen: "A minimum of two strings separated by a dash is
+    required", as the spec's pattern says;
+  - a slug another published course on the domain holds: "A published course
+    with this slug already exists.";
+  - a second publish of the same course on the same domain: "This course is
+    already published on this domain."
+- **`DELETE /domains/{d}/published-courses/{id}`** returned 204. The id then
+  read 404, the course had no row left in the domain's list (no
+  `…-unpublished-<unix time>` row, unlike the ones a dashboard delete leaves),
+  the course itself still read 200, and the slug was free at once: another
+  course published with it. The spec calls this unpublish irreversible; with
+  no learners enrolled, nothing here showed what it does to enrollments.
+- **Cost:** a ten-lesson course with one HTML item per lesson, each lesson
+  and item read back, was 40 requests in 8 seconds.
+
+Not established, because each needs a person looking or a learner enrolled:
+whether a learner's view of a lesson shows the content item's `header`;
+whether a hidden course stays off the catalog for a signed-out visitor (the
+staging domain has no `/catalog` page); whether the dashboard shows the new
+lesson order; and whether progress survives a reorder or an unpublish.
 
 ## Quiz writes: what the API does, as opposed to what the spec says
 
