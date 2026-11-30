@@ -1,174 +1,75 @@
-# Syncjar — Agent Guide
+# Syncjar — guide for agents
 
-Syncjar is a **two-way sync tool** between [Skilljar](https://skilljar.com) (a hosted LMS) and a local directory of HTML files. It lets course authors pull course content down to edit in their IDE, then push edits back to Skilljar via its API.
+Syncjar is a Node.js command-line tool (ES modules, Node `>=20.19`) for a
+Skilljar LMS instance. It pulls courses, lessons, quizzes and learning paths
+into local files to edit in git, pushes edits back, and runs read-only checks,
+exports and student-management commands against the Skilljar v1 API (HTTP
+Basic, `SKILLJAR_API_KEY`) and v2 API (scoped OAuth client,
+`SKILLJAR_CLIENT_ID` and `SKILLJAR_CLIENT_SECRET`). It uses yargs and axios,
+has no build step and no lint script.
 
-There is a working reference implementation at `../syncjar-python` (Python 3.11+, Click CLI). This directory is a **new rewrite** — start by reading the reference implementation when you need to understand what a command should do.
+**Read [`CLAUDE.md`](CLAUDE.md) before changing anything.** It is the single
+source of truth for how this repo works and what the Skilljar API actually
+does, as opposed to what its spec says. This file is only a map into it.
 
----
+## Where things live
 
-## Concepts
+- `bin/syncjar.mjs` — the `syncjar` command. It runs the npm scripts in
+  `package.json` as subcommands, so a new script needs no CLI change.
+- `src/commands/` — one file per npm script (`push:quizzes` is
+  `src/commands/push/quizzes.mjs`). **Most run on import**: importing one
+  executes the command against the live API.
+- `src/lib/` — the logic, as modules that do nothing on import. Put new logic
+  here, and import it as `#lib/<path>.mjs` (the `imports` map in
+  `package.json`). The API clients are `src/lib/skilljar/client.mjs` (v1) and
+  `src/lib/skilljar/client-v2.mjs` (v2).
+- `test/` — `node:test` suites, mostly against `src/lib/`.
+- `docs/` — the public documentation site (Jekyll, Just the Docs).
+  `docs/reference/commands.md` lists every command and its options.
+- `docs/plans/` — working notes and plans, excluded from the site. A feature
+  described there does not exist until it is in `src/` and `package.json`.
 
-| Term | Meaning |
-|---|---|
-| **Domain** | A Skilljar-hosted site, e.g. `courses.chainguard.dev`. One Skilljar account can have many domains. |
-| **Course** | A named collection of lessons on a domain. Identified by an alphanumeric `id` and a human-readable `slug`. |
-| **Lesson** | A section of a course with a title, description HTML, and an ordered list of content items. |
-| **Content item** | An HTML block within a lesson (`type: "HTML"` is the only type we write). |
-| **Slug** | A lowercase, hyphen-separated identifier derived from a title: `"Getting Started"` → `"getting-started"`. |
+Pulled content goes to `COURSE_CONTENT_PATH`, `QUIZ_CONTENT_PATH` and
+`PATH_CONTENT_PATH`; `docs/content/pulling.md` and `docs/configuration.md`
+describe the layout and settings.
 
----
-
-## Skilljar API
-
-- Base URL: `https://api.skilljar.com/v1`
-- Auth: HTTP Basic — API key as the username, empty password.
-- All list endpoints are paginated: `?page=1&page_size=100`. Follow `next` until exhausted.
-- Key endpoints:
-  - `GET /domains` — list all domains for this account
-  - `GET /courses?domain={domain_id}` — list courses on a domain
-  - `GET /courses/{course_id}/lessons` — list lessons for a course
-  - `GET /lessons/{lesson_id}/content-items` — list content items for a lesson
-  - `PUT /content-items/{item_id}` — update a content item (push)
-  - `PUT /lessons/{lesson_id}` — update a lesson's description HTML
-
-The API returns 429 when rate-limited. Retry with exponential back-off (start at 1 s, cap at ~30 s).
-
----
-
-## Local file structure
-
-The sync target is a directory (default: `local-skilljar/`, configurable via `COURSE_CONTENT_PATH`):
-
-```
-local-skilljar/
-└── {domain}/                         # e.g. courses.chainguard.dev
-    ├── .syncjar-meta.yaml            # incremental-sync state for this domain
-    └── courses/
-        └── {course-slug}/
-            ├── course-meta.yaml      # course id, title, description, is_published, slug
-            ├── lessons-meta.yaml     # ordered list of lessons (id, title, order, slug)
-            └── {order}-{lesson-slug}/  # e.g. 10-introduction
-                ├── description.html  # lesson description_html (omitted if empty)
-                ├── 01.html           # content item 1 (by order)
-                ├── 02.html
-                └── ...
-```
-
-**`.syncjar-meta.yaml` schema:**
-```yaml
-last_pull: "2026-01-29T13:28:15.123456"   # ISO-8601 UTC
-last_push: null
-course_hashes: {}                          # {course_slug: sha256_hex}
-```
-
-The `last_pull` timestamp is compared against `course.modified` from the API to decide whether a course needs re-syncing on incremental pulls.
-
----
-
-## Commands
-
-| Command | Flags | What it does |
-|---|---|---|
-| `pull` | `--verbose` | Fetch all domains and courses; write to local files |
-| `push` | `--course SLUG`, `--lesson SLUG`, `--dry-run`, `--force`, `--diff/--no-diff`, `--diff-only` | Push local edits back; show rich diffs, ask for confirmation |
-| `generate` | — | Build `public/data/courses.json` + `public/courses/{domain}/…` for a static preview |
-| `build-preview` | `--verbose` | Convenience: `pull` then `generate` |
-
-**Incremental pull** is a core feature: on subsequent pulls only courses whose `modified` timestamp is later than `.syncjar-meta.yaml:last_pull` are re-fetched. The first pull always syncs everything.
-
----
-
-## Configuration (`.env`)
+## Testing
 
 ```bash
-SKILLJAR_API_KEY=sk-live-…        # required; Basic auth username
-COURSE_CONTENT_PATH=local-skilljar # optional; path to local course directory
-PREVIEW_OUTPUT_PATH=public         # optional; path for generate output
-MAX_CONCURRENT_COURSES=5           # optional; asyncio concurrency limit
-MAX_CONCURRENT_LESSONS=10          # optional
-API_TIMEOUT=30.0                   # optional; seconds
+npm test                              # the whole suite, as CI runs it
+node --test test/push-plan.test.mjs   # one file
+node --check src/commands/pull/index.mjs   # syntax only
 ```
 
----
+Never `import()` a file from `src/commands/` to check it. `import('./src/commands/pull/index.mjs')`
+is a full pull that overwrites the content tree.
 
-## Key design principles
+## Rules agents most often break
 
-1. **Local files are the source of truth for edits.** The pull command never overwrites a local file that is newer than the remote, unless `--force` is passed.
-2. **Diffs before mutations.** The push command always shows a human-readable HTML diff and asks for confirmation per change unless `--force` is set.
-3. **Domain isolation.** Sync state (`.syncjar-meta.yaml`) is per-domain so the same course slug on different domains can have different content.
-4. **Async throughout.** Use `asyncio` and async HTTP clients (reference uses `httpx.AsyncClient`). Never use sync I/O inside async paths.
-5. **Rich terminal output.** Progress bars, coloured diffs, and error messages are part of the UX. The reference uses the `rich` library.
-6. **100 % backward-compatible local format.** The file layout and YAML schemas are fixed by the reference implementation. Don't change them without updating the docs.
+Each links to the section of `CLAUDE.md` that explains it.
 
----
-
-## Slug rules
-
-The `slugify(text)` function in the reference (`syncjar/utils.py`):
-- Lowercase the input
-- Replace spaces and underscores with `-`
-- Strip any character that isn't `[a-z0-9\-.]`
-- Strip leading/trailing `-`
-
-Lesson directories are prefixed with their `order` field zero-padded to two digits: `10-` for order 10. Content item files are `{order:02d}.html`.
-
----
-
-## HTML handling
-
-- Content is stored as raw HTML fragments (no `<html>`/`<body>` wrapper).
-- When comparing local vs remote for diff/push, normalise with `normalize_html()` (reference: `syncjar/utils.py`): normalise line endings, strip trailing whitespace per line, strip leading/trailing blank lines.
-- Preserve `<pre>` and `<code>` block whitespace — do not collapse it.
-
----
-
-## Reference implementation layout
-
-```
-../syncjar-python/
-├── syncjar/
-│   ├── cli.py          — Click command definitions
-│   ├── client.py       — SkilljarClient (async httpx, pagination, retry)
-│   ├── config.py       — Pydantic Settings (reads .env)
-│   ├── models.py       — Domain, Course, Lesson, ContentItem, *Metadata
-│   ├── utils.py        — slugify, normalize_html, write_file, write_yaml, …
-│   └── commands/
-│       ├── pull.py     — pull_courses()
-│       ├── push.py     — push_changes()
-│       └── generate.py — generate_preview()
-└── tests/
-    ├── test_utils.py
-    └── test_client.py
-```
-
----
-
-## Common agent tasks
-
-**Adding a new flag to `push`:**
-1. Add it to the `@cli.command()` decorator in `cli.py`.
-2. Thread it through `push_changes()` in `commands/push.py`.
-3. Add a test in `tests/`.
-
-**Changing the local file schema:**
-- Update `models.py` (Pydantic models).
-- Update `commands/pull.py` where files are written.
-- Update `commands/push.py` where files are read.
-- Update the schema docs in this file.
-
-**Testing against the real API:**
-- Set `SKILLJAR_API_KEY` in `.env`.
-- Use `--dry-run` on push to avoid mutations.
-- Use a test domain (`chainguard-test.skilljar.com`) when available.
-
-**Running tests:**
-```bash
-pytest
-pytest --cov=syncjar
-```
-
-**Linting/formatting:**
-```bash
-black syncjar/
-ruff check syncjar/
-```
+- Never print a raw axios error, `err.config` or `err.request`: it carries the
+  API key. Route failures through `failCleanly()`.
+  ([details](CLAUDE.md#critical-never-let-a-raw-axios-error-reach-the-console))
+- Paths passed to the v1 client are relative to `https://api.skilljar.com/v1`:
+  `/groups/{id}/users`, never `/v1/groups/…`.
+  ([details](CLAUDE.md#api-paths-no-v1-prefix))
+- v2 student ids differ from v1 user ids, and every v2 call needs a named scope.
+  ([details](CLAUDE.md#api-v2-scoped-oauth-clients-and-what-they-cant-do))
+- Don't build the Skilljar client at module scope, and guard any command that
+  must be importable. ([details](CLAUDE.md#importing-a-command-runs-it))
+- Pull-side writes go through `writeFileAtomic` / `writeJsonAtomic`, never
+  fs-extra's `outputFile` or `writeJson`.
+  ([details](CLAUDE.md#pulls-write-atomically--never-truncate-a-content-file-in-place))
+- `modified_at` must not decide what to write or what to skip pulling; drift is
+  detected from the v2 audit log (`check:drift`).
+  ([details](CLAUDE.md#modified_at-tracks-dashboard-edits-not-api-edits--keep-it-non-load-bearing))
+- Anything that writes to student records is dry-run by default, preflights,
+  asks for typed confirmation and writes an audit CSV. Never call
+  `POST /users/{id}/anonymize`. ([details](CLAUDE.md#destructive-operations))
+- The repo and docs are public: no organisation's hostnames, group names,
+  course titles, counts or people. Use `example.com` and `courses.example.com`.
+  A command change is a docs change in the same PR.
+  ([details](CLAUDE.md#the-documentation-site-docs))
+- PRs target `dev`. Back-merges and releases are merged with a merge commit,
+  never squashed. ([details](CLAUDE.md#branches-and-versions))
