@@ -50,7 +50,7 @@ These carry over from `skilljar-fetch.mjs` and apply to every new connector:
 6. **Nothing here has a timestamp.** Quizzes and questions carry no
    `modified_at`, so a push has to compare every quiz on every run. That is
    affordable because the quiz count is small. Record a content hash in
-   `push-state.mjs` as courses do, and keep it from ever deciding a write (see
+   `src/lib/push/state.mjs` as courses do, and keep it from ever deciding a write (see
    `CLAUDE.md` on `modified_at`).
 
 ### Request budget

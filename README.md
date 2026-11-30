@@ -40,7 +40,7 @@ It's your local **Skilljar workspace**: Write content, test changes, see diffs, 
 │       ├── lessons-meta.json
 │       └── lessons/
 │           └── <lesson-slug>/
-│               └── content-<content_item_id>.html
+│               └── <header>-<content_item_id>.html
 │
 ├── local-skilljar-paths/
 │   └── <path-title>/
@@ -621,7 +621,7 @@ titles, descriptions and item naming have their own command,
 
 ## 🔁 Sync Local Edits Back to Skilljar
 
-After editing any content file in `local-skilljar/<course>/lessons/<lesson>/content-<content_item_id>.html`, run:
+After editing any content file in `local-skilljar/<course>/lessons/<lesson>/` (named `<header>-<content_item_id>.html`, or `content-<content_item_id>.html` for an item with no header), run:
 
 ```bash
 npm run push
