@@ -5,10 +5,9 @@ Status: proposal, 2026-11-30. Not started.
 ## For the agent picking this up
 
 Read `CLAUDE.md` first, then [`api-coverage.md`](api-coverage.md), which
-covers the quiz work this plan copies. **Trust `CLAUDE.md` over `AGENTS.md`.**
-`AGENTS.md` (#68) describes a different implementation: YAML files, `/v1`
-paths, HTTP Basic auth, and a Python reference clone. None of that matches
-this repository. Build only what Phase 0 has verified. Every claim below
+covers the quiz work this plan copies. `AGENTS.md` is a short map into
+`CLAUDE.md`; where they seem to differ, `CLAUDE.md` wins. Build only what
+Phase 0 has verified. Every claim below
 marked *spec* comes from `https://api.skilljar.com/docs/schema.yml` and
 hasn't been tried yet.
 
@@ -27,8 +26,8 @@ no id means "create".
 |---|---|---|---|
 | Course | `POST /courses` | `title`, `short_description`, `enforce_sequential_navigation` | `DELETE /courses/{id}`, but see the trap below |
 | Lesson | `POST /lessons` | `course_id`, `order`, `title`, `type` (`MODULAR`, `SECTION`, …) | `DELETE /lessons/{id}` |
-| Content item | `POST /lessons/{id}/content-items` | `header`, `order`, `type`; `content_html` for `HTML` | None. No DELETE; deleting the lesson is the only way |
-| Publish on a domain | `POST /domains/{d}/published-courses` | `course: { id }`; `slug`, `hidden` and the registration fields are optional | None. No DELETE; `PATCH` can hide it |
+| Content item | `POST /lessons/{id}/content-items` | `header`, `order`, `type`; the body goes in `content_html` | None. No DELETE; deleting the lesson is the only way |
+| Publish on a domain | `POST /domains/{d}/published-courses` | `course: { id }`; `slug`, `hidden` and the registration fields are optional | `DELETE /domains/{d}/published-courses/{id}` unpublishes, which the spec calls irreversible; `PATCH` can hide it |
 | Lesson order | `PATCH /lessons/{id}` with `order` | — | Patch it back |
 
 Already established, in `CLAUDE.md` and `docs/api-notes.md`:
@@ -63,8 +62,10 @@ done.
 5. `PATCH /lessons/{id}` with a new `order` on two lessons: does the
    dashboard show the new order, and do learners' progress records survive?
 6. `POST /domains/{d}/published-courses` with `hidden: true`, on a test
-   domain only: is the slug reserved, and can `PATCH` change the slug or
-   unpublish it afterwards?
+   domain only: is the slug reserved, and does the course stay off the
+   catalog? Then `DELETE` it: does it leave a `live: false` row with an
+   `…-unpublished-<unix time>` slug, like the ones `CLAUDE.md` records, and
+   is the original slug free again?
 7. Rate cost of creating a ten-lesson course: one course, ten lessons, and
    ten items, plus read-backs.
 
@@ -116,7 +117,7 @@ in sync. It writes only what Phase 0 verified.
 5. **Rollback** on a failed read-back: delete what this run created, lessons
    before the course, and say so. Items can't be deleted on their own, so a
    failure after an item is created leaves its lesson and reports it.
-6. Report the request count, as every command does.
+6. Report the request count, as `pull`, `push` and `push:quizzes` do.
 
 Logic goes in `src/lib/push/create-plan.mjs` and `create-files.mjs`, which
 export only, with tests from invented fixtures (Syncjar is public: no real
@@ -125,7 +126,9 @@ organisation data). Add both to `import-without-credentials.test.mjs`.
 ## Phase 2: publishing, explicitly
 
 `push:create --publish <domain> --slug <slug>`, never implied. A published
-course has a public URL and can't be deleted through the API. Default to
+course has a public URL, and the only API undo is an unpublish the spec
+calls irreversible. The spec's slug pattern, `^[a-z0-9]+(-[a-z0-9]+)+$`,
+needs at least one hyphen, so validate `--slug` before the POST. Default to
 `hidden: true`; making it visible stays with `push:published-settings`,
 which already exists. Then run `pull:slugs` (or have the command do it), so
 `published.json` records the result.
