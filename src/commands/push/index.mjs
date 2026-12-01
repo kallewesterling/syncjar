@@ -7,9 +7,10 @@
  * is sequential, because prompts are.
  *
  * It used to be one interleaved pass, which forced everything into the
- * sequential shape the prompts needed — 1,537 round trips at ~380ms, roughly
- * ten minutes, with a prompt surfacing every minute and a half. Splitting the
- * phases cuts that to 716 requests (see skilljar-fetch.mjs) run 6 at a time,
+ * sequential shape the prompts needed — a round trip per object at ~380ms,
+ * roughly ten minutes, with a prompt surfacing every minute and a half.
+ * Splitting the phases cuts that to under half the requests (see
+ * skilljar-fetch.mjs) run 6 at a time,
  * and puts the whole change list in front of the operator before the first
  * prompt rather than dribbling it out over ten minutes.
  */
@@ -166,7 +167,7 @@ async function scan(locals, state) {
   // Stage 2 — content items, one request per lesson, content included.
   //
   // Only lessons the plan will actually look at: --lesson narrows this from
-  // 649 requests to one.
+  // one request per lesson in the catalog to one.
   const lessonTargets = [];
   scanTargets.forEach((local, i) => {
     const localIds = new Set(

@@ -896,8 +896,8 @@ outright — no requests for it at all — when **both**:
 The second is free: `push` already fetches the whole catalogue in one request,
 and the timestamp comes with it.
 
-In practice that is the difference between scanning 66 courses and scanning
-the one or two you actually edited:
+In practice that is the difference between scanning every course and
+scanning the one or two you actually edited:
 
 ```
 Scanning 66 course(s)…
@@ -976,8 +976,7 @@ parallel. The **apply** then walks that list, shows each diff and prompts.
 
 So you see the whole change list before the first prompt, rather than having
 prompts surface one at a time over the length of the run. Scanning the full
-catalogue — 66 courses, 649 lessons, 822 content items — takes about 80
-seconds.
+catalogue of a few dozen courses takes about 80 seconds.
 
 If Skilljar starts throttling (the client prints a retry notice and backs
 off), lower `--concurrency`. Narrowing the scan with `--course` or `--lesson`
