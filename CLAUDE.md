@@ -1,6 +1,10 @@
 # syncjar — working notes
 
-Local-first tooling for Chainguard's Skilljar instance (Chainguard Courses).
+Local-first tooling for a Skilljar instance.
+
+Like the docs site, this file is public. Findings below were made against a
+real catalog, but are written without its name, hostnames, course titles or
+sizes; "every course" means every course in the catalog it was run against.
 
 ## Branches and versions
 
@@ -10,8 +14,8 @@ the change is a hotfix.
 
 `dev` is the default on purpose. A new PR — and any bot that opens one —
 targets the default branch, so making it `dev` means nothing arrives on
-`main` un-integrated. `chainguard-dev/courses` has the opposite arrangement
-and documents the cost: `main` is default there, so Dependabot, the weekly
+`main` un-integrated. A content repository that uses Syncjar had the
+opposite arrangement, and shows the cost: `main` is default there, so Dependabot, the weekly
 link check and the nightly Skilljar sync all open against `main`, those are
 the merges that go un-back-merged, and `dev` silently falls behind while git
 reports nothing wrong.
@@ -181,9 +185,8 @@ Observed on 2026-10-30:
   `/groups/{id}/relationships/students/`, only POST and DELETE, which take
   student ids, not emails. Hence the per-email `GET /students/?filter[email]=`.
 - **Content ids are shared with v1; student ids are not.** Checked against
-  the whole local course tree: all 74 courses, 698 lessons and their
-  content items, 136 quizzes, and one quiz's questions and answers have the
-  same id in both. Five of five students had a different v2 id from their v1
+  the whole local course tree: every course, lesson, content item and
+  quiz, and one quiz's questions and answers, have the same id in both. Five of five students had a different v2 id from their v1
   user id. Never pass a v1 user id to a v2 call; look the student up by
   email.
 - **A group's `rule_email_domains` is written whole.** `PATCH /groups/`
@@ -214,13 +217,13 @@ Reads, observed on 2026-10-30 with an all-`:read` client:
   every item with `id`, `type`, `header` and, for HTML, the full
   `content_html`. The list `GET /lessons/` has `content_html: null` for
   every `MODULAR` lesson, as v1's does, so content still costs one request
-  per lesson, but one per lesson rather than v1's one per item. All 698
-  lessons read in 47s at concurrency 6, and every HTML item matched v1's
-  byte for byte.
+  per lesson, but one per lesson rather than v1's one per item. Every
+  lesson, several hundred, read in under a minute at concurrency 6, and
+  every HTML item matched v1's byte for byte.
 - **Analytics `filter[domains]` takes domain names, not ids.** A domain id
   returns zeros rather than an error, so `export:analytics` checks names
   against `GET /domains/` first. Per-domain enrollments summed exactly to
-  the unfiltered figure across all 74 courses. `rating_count` was 0 on every
+  the unfiltered figure for every course. `rating_count` was 0 on every
   course: the dashboard's lesson rating blocks are not these ratings.
 
 Enrollments, observed on 2026-11-06 with the same all-`:read` client, for
@@ -240,10 +243,10 @@ Enrollments, observed on 2026-11-06 with the same all-`:read` client, for
 - **There is no filter by email domain.** `filter[student.email]` is a
   whole address (the spec says case-insensitive), so a partner report
   filters the included emails locally.
-- **The rows reconcile exactly with analytics.** A full sweep, 11,608
-  enrollments in 95s at 100 a page, matched
+- **The rows reconcile exactly with analytics.** A full sweep of every
+  enrollment, about 120 a second at 100 a page, matched
   `GET /v2/analytics/courses/{id}` on enrollments, completions and
-  certificates for all 74 courses, with the list's default of active and
+  certificates for every course, with the list's default of active and
   inactive enrollments alike. Every enrollment's published course was in
   the published-course list.
 
@@ -260,9 +263,9 @@ Visibility, observed on 2026-11-06 with an all-`:read` client, for
   is not visible to", so it decides whether a direct link still works.
   Without it, hiding only unlists. None of this has been tested by signing
   in as a member and a non-member; it is the spec's wording.
-- **`visible_on_catalog` is not the inverse of `is_hidden`.** 106 of 132
-  published courses are neither hidden nor `visible_on_catalog`, and one is
-  both. What it tracks is unknown, so nothing relies on it.
+- **`visible_on_catalog` is not the inverse of `is_hidden`.** About four in
+  five published courses are neither hidden nor `visible_on_catalog`, and
+  one is both. What it tracks is unknown, so nothing relies on it.
 - **Overrides name published-course ids**, so they are per domain. Path
   items name published-course ids too, not course ids.
 - **A deleted course can leave its published-course rows behind.**
@@ -292,8 +295,8 @@ one real account (the maintainer's) in a throwaway group:
 `enroll:add` and `enroll:remove` were tested on 2026-11-06 and 2026-11-09
 with the maintainer's own account on "Claude test course", published only on
 the staging domain, through a client holding exactly their six scopes. A
-snapshot of the account before and after (student record, all 90 other
-enrollments, both domain memberships) diffed clean:
+snapshot of the account before and after (student record, every other
+enrollment, both domain memberships) diffed clean:
 
 - **An add** returned 200 and an active enrollment with `channel: api`,
   `source: assigned`, no expiry. The learner saw the course on their
@@ -306,7 +309,7 @@ enrollments, both domain memberships) diffed clean:
   dashboard shows the course as "Inactive" and a direct lesson link no longer
   opens. Analytics still counts the enrollment and its completion.
 - **Every published course has `unique_progress_per_enrollment: true`** (and
-  `allow_self_service_reenroll: false`), all 132 of them. So a POST for a
+  `allow_self_service_reenroll: false`), without exception. So a POST for a
   student whose enrollment is deactivated is a re-enroll as Skilljar means
   it: a **new** enrollment with its own id, today's `enrolled_at` and no
   progress, beside the old one, which stays inactive with its progress. The
@@ -437,14 +440,14 @@ spawn `security` for commands that need no credentials.
 
 Skilljar exposes courses, lessons and content items both per-object and as
 paginated lists. The per-object form reads naturally in a loop, and `push` was
-written that way: 1,537 round trips at ~380ms, about ten minutes to check 66
-courses. `src/lib/skilljar/fetch.mjs` holds the list reads both sync scripts
+written that way: one round trip per course, lesson and item at ~380ms,
+about ten minutes to check a catalog of a few dozen courses. `src/lib/skilljar/fetch.mjs` holds the list reads both sync scripts
 use — prefer them, and do not add a `GET /courses/{id}` or `GET /lessons/{id}`
 to a loop.
 
 Two dead ends recorded there so they aren't rediscovered: `GET /lessons`
-carries a `content_html` field that is empty for `MODULAR` lessons (all of
-ours), so content costs one request per lesson no matter what; and lessons and
+carries a `content_html` field that is empty for `MODULAR` lessons (every
+one seen so far), so content costs one request per lesson no matter what; and lessons and
 content items carry no timestamps at all, so `modified_at` on a course is the
 only freshness signal the API offers.
 
@@ -463,7 +466,7 @@ directory, flushes it, and renames it over the target. Temp files are named
 `.<name>.syncjar-<12 hex>.tmp`, so they are dotfiles that no `.html`/`.json`
 reader matches. Each pull removes any left by a killed run before it starts.
 `writeJsonAtomic` output is byte-identical to `outputJson(…, { spaces: 2 })`,
-so switching caused no churn. A pull into a copy of the courses repo diffed
+so switching caused no churn. A pull into a copy of a content repository diffed
 clean. When adding a pull-side write, use these helpers rather than fs-extra.
 
 As a second guard, `src/lib/content/empty-content.mjs` stops pull replacing a
@@ -526,11 +529,11 @@ and shapes only:
 - **`channel` is null on every event before July 2025** and `"dashboard"`
  after; every null-channel event still has a user id. Never filter on
  `channel`: it drops a year of history. `client.name`, `request_id` and
- `endpoint` were null on all 5,544 events read, consistent with API writes
+ `endpoint` were null on every event read, several thousand, consistent with API writes
  not being logged.
 - **Target types contain spaces** (`dashboard user`, `lesson progress`,
  `api v2 client`), and `section` is its own type. A section target id is a
- lesson id: 28 of 30 section updates matched a `SECTION` lesson in
+ lesson id: nearly every section update sampled matched a `SECTION` lesson in
  `lessons-meta.json`. So drift reads `lesson`, `section` and `course`.
 - **Lesson fields seen:** `HTML`, `VIDEO`, `QUIZ`, `title`,
  `description_html`, `is_optional`, `downloadable_content`. Actions beyond
@@ -538,19 +541,19 @@ and shapes only:
  a field, e.g. `add description_html`), `upload`, and on courses `publish`
  and `clone`.
 - **A course deleted in the dashboard keeps its lessons readable**, as found
- on 2026-09-29, and the log shows it: of 20 deleted courses with events
- since 2025-01, 5 had lessons that `GET /v2/lessons/{id}` still returns with their
+ on 2026-09-29, and the log shows it: about a quarter of the deleted
+ courses with events since 2025-01 had lessons that `GET /v2/lessons/{id}` still returns with their
  `course_id`. So a lesson that reads back is not proof its course exists;
  `check:drift` reads the course too.
 - **A pull is identified by its commit subject**, since the nightly bot also
  authors link-fix commits. The newest commit of any kind is the wrong start:
  a local commit made after a dashboard edit would hide it. Subject matching
- errs the safe way. `84b2791c` ("content: attach videos…", 2026-10-28)
- recorded 22 dashboard video attachments by hand, so they still report as
- drift from the sync before it.
+ errs the safe way. A hand-made commit in one content repository recorded
+ a batch of dashboard video attachments, and they still report as drift
+ from the sync before it.
 - A full read since 2025-01-01 is 8 windows × 3 types plus one GET per
- lesson or course missing from the tree: 2,794 events, 15 to 85 seconds
- across two runs.
+ lesson or course missing from the tree: a few thousand events, 15 to 85
+ seconds across two runs.
 
 ## Settings writes
 
@@ -788,7 +791,7 @@ Skilljar holds quizzes that `push:quizzes`' own rules reject: empty
 descriptions, `LINEAR_SCALE` questions on feedback forms, `MULTIPLE_ANSWER`
 survey questions with no correct answer, empty "Untitled Quiz" shells. A pull
 writes them faithfully. From #25 until the fix, every pulled file was
-validated before anything was compared, so 26 such files, none edited, made
+validated before anything was compared, so a few dozen such files, none edited, made
 every run without `--file` fail with "Nothing was written".
 
 So `src/lib/push/quiz-select.mjs` ties validation to writes:
@@ -880,7 +883,7 @@ file already existed without adding them to `processed`, and `processed` was
 what got written to `user-progress.json` — the file `export:users`
 (`src/commands/export/users.mjs`) reads. So every re-run
 produced a CSV covering only the users fetched that run. In this repo it had
-degraded to 36 of 1,764 users, a 2% export that looked like a clean result.
+degraded to about 2% of users, an export that looked like a clean result.
 
 `user-progress.json` is now built by reading every per-user file back off disk
 (`readAllCachedUsers`), so it is complete regardless of how many partial or
