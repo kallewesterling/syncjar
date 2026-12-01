@@ -754,8 +754,13 @@ with the same before-and-after snapshot diffing clean:
  failed create it looks for a lesson at that order with that title, or an
  item with that order and header, and records it if one is there.
 
+**Learners see a content item's `header`.** Checked on 2026-12-01 by the
+maintainer, signed in as a learner on a throwaway hidden course on the
+staging domain: each HTML item's header was a heading above its content,
+and was listed in the lesson's "On this page" navigation. That is one
+theme; another may show it differently.
+
 Not established, because each needs a person looking or a learner enrolled:
-whether a learner's view of a lesson shows the content item's `header`;
 whether a hidden course stays off the catalog for a signed-out visitor (the
 staging domain has no `/catalog` page); whether the dashboard shows the new
 lesson order; and whether progress survives a reorder or an unpublish.

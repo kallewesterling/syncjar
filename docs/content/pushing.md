@@ -206,6 +206,11 @@ item's header changes. Those never have a `header`. `push:create` lists
 them and leaves them alone, since creating one would publish a stale
 copy. Give one a `header` if you do want it created, or delete the file.
 
+Learners see the header. On the domain it was tested on, each header was
+shown as a heading above its item's content, and listed in the lesson's
+on-page navigation, so write it as a heading rather than an internal label.
+How it looks depends on your theme.
+
 Lesson titles and headers can be up to 500 characters.
 
 ### Running it
