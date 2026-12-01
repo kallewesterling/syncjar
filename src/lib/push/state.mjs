@@ -2,9 +2,8 @@
  * push-state.mjs — remember what was already in sync, so push can skip it.
  *
  * Batching and parallelism got a full push from ten minutes to about 77
- * seconds, but the shape of the work was still wrong: every run re-read all
- * 66 courses, 649 lessons and 822 content items to discover that two of them
- * had changed. The cheapest request is the one you don't make.
+ * seconds, but the shape of the work was still wrong: every run re-read every
+ * course, lesson and content item to discover that two of them had changed. The cheapest request is the one you don't make.
  *
  * A course is skipped when both are true:
  *

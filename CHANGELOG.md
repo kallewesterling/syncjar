@@ -256,7 +256,7 @@ and version scheme in `CLAUDE.md`.
   clone that has it**. Back it up first.
 - `export:users` takes the internal domain from `--internal-domain` or
   `SYNCJAR_INTERNAL_DOMAIN` instead of hardcoding one. The CSV column
-  `Chainguard employee` is now `Internal user`, and it is `false` for everyone
+  that named the organisation is now `Internal user`, and it is `false` for everyone
   when no domain is set.
 - `scripts/` is split into `src/commands/`, one file per npm script and named
   for it (`push:quizzes` is `src/commands/push/quizzes.mjs`), and `src/lib/`,
@@ -340,14 +340,14 @@ and version scheme in `CLAUDE.md`.
 - `npm run push` now skips courses it has already verified as in sync, making
   no requests for them at all. Batching and parallelism had brought a full
   push to about 77 seconds, but the shape of the work was still wrong: every
-  run re-read 66 courses, 649 lessons and 822 content items in order to
-  discover that two of them had changed.
+  run re-read every course, lesson and content item in order to discover
+  that two of them had changed.
 
   A course is skipped when its local content hashes to what it hashed to at
   the last push *and* the course's upstream `modified_at` is unchanged. The
   second check is free — the catalogue is already fetched in one request and
   the timestamp comes with it. Measured on the full tree: **105 seconds to
-  5**, with 65 of 66 courses skipped.
+  5**, with all but one course skipped.
 
   Content is hashed *normalised*, so it agrees with what `push` itself calls
   a change. This is not hypothetical: the content repo's history shows the
@@ -408,14 +408,14 @@ and version scheme in `CLAUDE.md`.
   there so the meaning survives a log file or a colour-blind reader.
 
 - `npm run push` now scans in parallel against Skilljar's list endpoints
-  instead of fetching every object one at a time. It was issuing 1,537
-  sequential requests to check 66 courses, 649 lessons and 822 content items
-  — one `GET` per object, about 380ms each — which is roughly ten minutes of
+  instead of fetching every object one at a time. It was issuing one
+  sequential `GET` per course, lesson and content item, about 380ms each,
+  which on a catalog of a few dozen courses is roughly ten minutes of
   waiting before the first write. It now reads the catalogue in one
   `GET /courses`, each course's lesson titles in one `GET /lessons?course_id=`,
   and each lesson's content in one
-  `GET /lessons/{id}/content-items?include_content=true`: 716 requests, run
-  six at a time. Measured against the full tree, 10 minutes becomes **77
+  `GET /lessons/{id}/content-items?include_content=true`: under half the
+  requests, run six at a time. Measured against the full tree, 10 minutes becomes **77
   seconds**, and a single small course 5.8s becomes 2.3s. `--concurrency`
   tunes the fan-out; lower it if Skilljar starts throttling.
 
@@ -435,7 +435,7 @@ and version scheme in `CLAUDE.md`.
   finishes before the first prompt. Previously a prompt surfaced roughly every
   ninety seconds across a ten-minute run, and you could not see what was still
   coming. As part of that, the per-object `✅ … is in sync` lines are replaced
-  by one count — 1,535 of them in a full run was not information anyone read.
+  by one count — hundreds of them in a full run was not information anyone read.
 
 - Splitting the scan from the apply also means `push` no longer dies on a
   stray file. A content item the pull could not match upstream is recorded in
@@ -511,7 +511,7 @@ and version scheme in `CLAUDE.md`.
   added to `processed`, and `processed` was what got written — so every re-run
   produced a file covering only the users fetched that run, and the CSV built
   from it came out short without anything reporting a problem. Here it had
-  degraded to 36 of 1,764 users. The merged file is now assembled by reading
+  degraded to about 2% of users. The merged file is now assembled by reading
   every per-user record back off disk, which makes it complete regardless of
   how many partial or resumed runs built the cache up, and the run warns when
   it covers fewer users than the API returned.
