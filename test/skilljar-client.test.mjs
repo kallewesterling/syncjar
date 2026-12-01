@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { redactError } from '#lib/skilljar/client.mjs';
+import { redactError, shouldRetry } from '#lib/skilljar/client.mjs';
 
 const API_KEY = 'sk-live-notarealkey';
 
@@ -114,4 +114,20 @@ test('redaction survives an error with no config either', () => {
   assert.equal(safe.method, undefined);
   assert.equal(safe.url, undefined);
   assert.equal(safe.message, 'something went wrong before the request');
+});
+
+test('shouldRetry retries 429 and 5xx, and not other errors', () => {
+  const err = (status, config = {}) => ({ response: { status }, config });
+  assert.equal(shouldRetry(err(429)), true);
+  assert.equal(shouldRetry(err(500)), true);
+  assert.equal(shouldRetry(err(503)), true);
+  assert.equal(shouldRetry(err(400)), false);
+  assert.equal(shouldRetry(err(404)), false);
+  assert.equal(shouldRetry({ code: 'ECONNRESET' }), false);
+});
+
+test('retryServerErrors: false stops 5xx retries but not 429', () => {
+  const config = { retryServerErrors: false };
+  assert.equal(shouldRetry({ response: { status: 500 }, config }), false);
+  assert.equal(shouldRetry({ response: { status: 429 }, config }), true);
 });

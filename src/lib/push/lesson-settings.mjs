@@ -29,7 +29,9 @@ export const LESSON_SETTINGS = {
  *   upstreamById  Map lesson id -> record from `GET /lessons?course_id=`
  */
 export function lessonTargets({ courseDir, lessons, upstreamById }) {
-  return lessons.map(lesson => ({
+  // A lesson with no id hasn't been created yet; push:create makes it, and
+  // its settings can be pushed once it has an id.
+  return lessons.filter(lesson => lesson.id).map(lesson => ({
     id: lesson.id,
     label: `${courseDir} › ${lesson.title}`,
     where: `${courseDir}/lessons-meta.json (lesson ${lesson.id})`,

@@ -89,6 +89,13 @@ export function planCourse({
   for (const lesson of lessons) {
     if (lessonFilter && lesson.slug !== lessonFilter) continue;
 
+    if (!lesson.id) {
+      warnings.push(
+        `lesson "${lesson.title}" in ${courseDir} has no id yet — create it with push:create`
+      );
+      continue;
+    }
+
     const upstreamLesson = upstreamLessonsById.get(lesson.id);
     if (!upstreamLesson) {
       // The old implementation fetched each lesson by id and exited on the
@@ -123,8 +130,9 @@ export function planCourse({
       // the old code built `/content-items/null`, took a 404, and killed the
       // whole run over a stray file.
       if (!item.id) {
-        warnings.push(
-          `${courseDir}/${item.file} has no upstream content-item id — cannot be pushed`
+        warnings.push(item.header
+          ? `${courseDir}/${item.file} has no content-item id yet — create it with push:create`
+          : `${courseDir}/${item.file} has no upstream content-item id — cannot be pushed. Give it a "header" to create it with push:create, or delete the file if it is left over`
         );
         continue;
       }

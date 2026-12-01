@@ -28,6 +28,7 @@
     "pull:paths": "node src/commands/pull/paths.mjs",
     "push": "node src/commands/push/index.mjs",
     "push:quizzes": "node src/commands/push/quizzes.mjs",
+    "push:create": "node src/commands/push/create.mjs",
     "push:course-settings": "node src/commands/push/course-settings.mjs",
     "push:paths": "node src/commands/push/paths.mjs",
     "push:lesson-settings": "node src/commands/push/lesson-settings.mjs",

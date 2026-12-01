@@ -61,7 +61,7 @@ It's your local **Skilljar workspace**: Write content, test changes, see diffs, 
 ├── src/
 │   ├── commands/                    # One file per npm script; runs on import
 │   │   ├── pull/                    # pull (index.mjs), pull:slugs, pull:paths
-│   │   ├── push/                    # push (index.mjs), push:quizzes, push:course-settings
+│   │   ├── push/                    # push (index.mjs), push:create, push:quizzes, push:course-settings
 │   │   ├── export/                  # export:plaintext, :users, :metrics, :students
 │   │   ├── check/                   # check:links, check:membership
 │   │   ├── group/                   # group:audit, :revoke, :add, :remove, :domains
@@ -152,6 +152,7 @@ next `syncjar update` replaces. The preview commands (`serve`,
 | `npm run pull:paths` | Pull learning paths, their member courses, and their per-domain slugs |
 | `npm run pull:paths -- --path <query>` | Pull a single path (partial match on directory name or title) |
 | `npm run push` | Push local edits back to Skilljar (with diffs + prompts) |
+| `npm run push:create` | Create new lessons and HTML content items in existing courses, from `lessons-meta.json` entries with no id |
 | `npm run push:quizzes` | Create quizzes from `quiz-new-*.json` files, and push edits to pulled `quiz-<id>.json` files |
 | `npm run push:course-settings` | Push course settings (sequential navigation, course-time display, labels) from each `details.json` |
 | `npm run push:paths` | Push path titles, descriptions, header and item naming from each path's `details.json` |

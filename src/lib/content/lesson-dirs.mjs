@@ -51,10 +51,12 @@ export async function readLessonDirIndex(courseDir) {
   if (!Array.isArray(meta)) return { byId, takenLower };
 
   for (const lesson of meta) {
-    if (typeof lesson?.id !== 'string' || !lesson.id) continue;
     if (typeof lesson?.slug !== 'string' || !lesson.slug) continue;
-    byId.set(lesson.id, lesson.slug);
+    // A lesson written locally for push:create has no id yet, but its
+    // directory is taken all the same.
     takenLower.set(lesson.slug.toLowerCase(), lesson.slug);
+    if (typeof lesson?.id !== 'string' || !lesson.id) continue;
+    byId.set(lesson.id, lesson.slug);
   }
 
   return { byId, takenLower };

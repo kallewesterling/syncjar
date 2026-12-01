@@ -2,7 +2,8 @@
 
 Status: Phase 0 done on 2026-11-30, and all seven experiments ran. Steps 3
 and 4 passed, so the plan stands. The results are in `CLAUDE.md` under
-"Course writes". Phase 1 not started.
+"Course writes". Phase 1's first half is built: `push:create` creates
+lessons and content items in existing courses. Creating courses is next.
 
 ## For the agent picking this up
 
@@ -91,8 +92,11 @@ the ids:
 So a new lesson in an existing course and a whole new course take the same
 code path, and so does adding a content item to an existing lesson.
 
-The header the API requires comes from an optional `header` field on the
-entry, falling back to the lesson title.
+The header the API requires comes from a `header` field on the entry, and
+is required rather than taken from the lesson title. Pull writes `id: null`
+entries without a header for files it can't match, such as the old file
+left when an item's header changes, and creating those would publish a stale
+copy. So the header is what marks an item for creation.
 
 ## Phase 1: `push:create`
 

@@ -681,7 +681,8 @@ Phase 0 of `docs/plans/course-creation.md`, run on 2026-11-30 with the v1 key
 against two throwaway courses, published only hidden and only on the staging
 domain, and deleted afterwards. Every course, every course's lessons and
 every published-course row on both domains were snapshotted before and diffed
-after; none moved, `modified_at` included. Nothing here is built yet.
+after; none moved, `modified_at` included. `push:create` is built on it,
+for lessons and items in existing courses (Phase 1's first half).
 
 - **`POST /courses` with only `title`, `short_description` and
   `enforce_sequential_navigation`** returned 201. A separate read matched the
@@ -733,10 +734,36 @@ after; none moved, `modified_at` included. Nothing here is built yet.
   course published with it. The spec calls this unpublish irreversible; with
   no learners enrolled, nothing here showed what it does to enrollments.
 - **Cost:** a ten-lesson course with one HTML item per lesson, each lesson
-  and item read back, was 40 requests in 8 seconds.
+ and item read back, was 40 requests in 8 seconds.
+
+Found the same day while testing `push:create`, on another throwaway course,
+with the same before-and-after snapshot diffing clean:
+
+- **A lesson title and an item header can be up to 500 characters.** At 501
+ a title is a 400 ("no more than 500 characters"), but a **header is a
+ 500**, an HTML error page, which the client used to retry six times.
+ The limit counts characters, not bytes: 500 `é` were accepted.
+ `create-plan.mjs` checks both before writing.
+- **That 500 left nothing behind**: the lesson's item list had no new item.
+- **A content item on a `SECTION` lesson is a 400**,
+ `{"lesson_id": ["Lesson must be type=MODULAR"]}`.
+- **A failed create is not proof that nothing was created.** Three
+ `POST /lessons` in a row each returned a 400, "Lesson already exists with
+ order=…", for an order no lesson had, and each had created the lesson at
+ that order. The client printed no retry, so each was one request from here.
+ Rerunning the same sequence at fresh orders returned 201 every time, and
+ it has not recurred. So `push:create` doesn't retry its creates on a 5xx
+ (`retryServerErrors: false`, honoured by `attachRetries`), and after any
+ failed create it looks for a lesson at that order with that title, or an
+ item with that order and header, and records it if one is there.
+
+**Learners see a content item's `header`.** Checked on 2026-12-01 by the
+maintainer, signed in as a learner on a throwaway hidden course on the
+staging domain: each HTML item's header was a heading above its content,
+and was listed in the lesson's "On this page" navigation. That is one
+theme; another may show it differently.
 
 Not established, because each needs a person looking or a learner enrolled:
-whether a learner's view of a lesson shows the content item's `header`;
 whether a hidden course stays off the catalog for a signed-out visitor (the
 staging domain has no `/catalog` page); whether the dashboard shows the new
 lesson order; and whether progress survives a reorder or an unpublish.

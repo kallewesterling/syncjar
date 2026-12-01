@@ -38,6 +38,12 @@ as quizzes, assets and ratings, have no file. They are listed under
 `non_html_items` in `lessons-meta.json`, so tools that read the files can
 rely on every entry in `content_items` having one.
 
+An HTML file that matches no item in Skilljar stays, with `"id": null` in
+`lessons-meta.json`. A pull also keeps lessons and items you've added for
+[`push:create`]({{ site.baseurl }}{% link content/pushing.md %}#creating-lessons-and-content-items-pushcreate)
+that haven't been created yet. Lessons with no `id` stay in the file and
+keep their directory names, and new items keep their `header`.
+
 ### Quizzes
 
 `pull` also writes quizzes, one file per quiz, to `QUIZ_CONTENT_PATH`
