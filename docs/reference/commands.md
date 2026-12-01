@@ -30,6 +30,7 @@ and *none* runs locally.
 | [`pull:slugs`]({{ site.baseurl }}{% link content/pulling.md %}#slugs-pullslugs) | Per-domain slugs and visibility flags to `published.json` | no | v1 |
 | [`pull:paths`]({{ site.baseurl }}{% link content/pulling.md %}#learning-paths-pullpaths) | Learning paths to files | no | v1 |
 | [`push`]({{ site.baseurl }}{% link content/pushing.md %}) | Course titles, lesson titles and HTML content items | yes, with prompts | v1 |
+| [`push:create`]({{ site.baseurl }}{% link content/pushing.md %}#creating-lessons-and-content-items-pushcreate) | New lessons and HTML content items in existing courses | yes, one prompt per course | v1 |
 | [`push:quizzes`]({{ site.baseurl }}{% link content/quizzes.md %}) | New quizzes, and edits to pulled ones | yes, with prompts | v1 |
 | [`push:course-settings`]({{ site.baseurl }}{% link content/settings.md %}#course-settings) | Course settings from `details.json` | yes, one prompt | v1 |
 | [`push:paths`]({{ site.baseurl }}{% link content/settings.md %}#path-details-lesson-settings-and-visibility) | Path details from `details.json` | yes, one prompt | v1 |

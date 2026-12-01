@@ -6,6 +6,7 @@
  * entry. Quiz, asset and rating items have no file, so they go under their
  * own `non_html_items` key rather than into that list.
  */
+import { slugify } from '#lib/content/course-dirs.mjs';
 
 // Lesson fields kept alongside the ones the pull always wrote. `content_html`
 // is left out: it is empty for MODULAR lessons, whose content lives in content
@@ -63,6 +64,48 @@ export function splitContentItems(items) {
 
 export function describeNonHtmlItem(item) {
   return { id: item.id, type: item.type, order: item.order, ...pick(item, ITEM_FIELDS) };
+}
+
+/**
+ * The file name pull gives an HTML content item. push:create renames a new
+ * item's file to it, so the next pull finds the file it would have written.
+ */
+export function contentFileName(header, id) {
+  return `${slugify(header ?? '') || 'content'}-${id}.html`;
+}
+
+/** True for a lesson or content-item entry that has no upstream record yet. */
+export function hasNoId(entry) {
+  return entry?.id === undefined || entry?.id === null || entry?.id === '';
+}
+
+/**
+ * What a previous lessons-meta.json holds that only exists locally, so a pull
+ * can keep it rather than drop work nobody has pushed:
+ *
+ *   lessons      entries with no id, written by hand for `push:create`
+ *   itemsByFile  Map file -> entry, for id-less content items that carry a
+ *                `header`. Pull writes id-less entries for HTML files it can't
+ *                match, but never with a header, so a header marks an item
+ *                someone means to create, and pull would otherwise drop it.
+ */
+export function pendingCreates(previous) {
+  const lessons = [];
+  const itemsByFile = new Map();
+  if (!Array.isArray(previous)) return { lessons, itemsByFile };
+  for (const lesson of previous) {
+    if (!lesson || typeof lesson !== 'object') continue;
+    if (hasNoId(lesson)) {
+      lessons.push(lesson);
+      continue;
+    }
+    for (const item of lesson.content_items ?? []) {
+      if (hasNoId(item) && typeof item.file === 'string' && typeof item.header === 'string') {
+        itemsByFile.set(item.file, item);
+      }
+    }
+  }
+  return { lessons, itemsByFile };
 }
 
 /**

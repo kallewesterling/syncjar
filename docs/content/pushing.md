@@ -2,7 +2,7 @@
 title: Pushing
 parent: Course content
 nav_order: 3
-description: Push local course titles, lesson titles and HTML content to Skilljar, with a diff of each change.
+description: Push local course titles, lesson titles and HTML content to Skilljar, with a diff of each change, and create new lessons and content items with push:create.
 ---
 
 # Pushing
@@ -25,6 +25,9 @@ Local wins. A push replaces what's in Skilljar with your file, so a lesson
 someone edited in the dashboard since your last pull loses that edit. Run
 [`check:drift`]({{ site.baseurl }}{% link checks/drift.md %}) first, and pull
 if it reports anything.
+
+`push` only updates what already exists in Skilljar. To add lessons and
+content items, use [`push:create`](#creating-lessons-and-content-items-pushcreate).
 
 `push` doesn't read settings: changing a setting in `details.json` and running
 `push` reports nothing to do. Settings have
@@ -151,3 +154,111 @@ syncjar push --allow-branch feat/new-lesson    # name another branch explicitly
 
 The guard checks *which* branch you're on, not whether it's up to date. Pull,
 in both git and Syncjar, before you push.
+
+## Creating lessons and content items (`push:create`)
+
+`push:create` adds new lessons, and new HTML content items, to courses that
+already exist in Skilljar. You write them into the course directory as a
+pull would, without ids, and the command creates them. It is a separate
+command from `push` because creating is a different decision from editing.
+
+Creating courses isn't supported yet. A course directory whose
+`details.json` has no `id` is reported and skipped; create the course in
+Skilljar and pull it first.
+
+### Describing what to create
+
+A **new lesson** is an entry in the course's `lessons-meta.json` with no
+`id`:
+
+```json
+{
+  "slug": "30-Next-steps",
+  "title": "Next steps",
+  "type": "MODULAR",
+  "order": 30,
+  "content_items": [
+    { "id": null, "file": "lessons/30-Next-steps/page.html", "header": "Where to go next" }
+  ]
+}
+```
+
+- `type` is `MODULAR` or `SECTION`. A `SECTION` is a heading in the lesson
+  list and takes no content items.
+- `order` must be free: no lesson in Skilljar or in the file may already
+  have it. Lessons are usually numbered 10, 20, 30, so there is room
+  between them.
+- `slug` is the lesson's directory under `lessons/`. Every content file
+  must sit directly in it.
+- Other lesson fields are refused. Set them afterwards with
+  [`push:lesson-settings`]({{ site.baseurl }}{% link content/settings.md %}#path-details-lesson-settings-and-visibility).
+
+A **new content item** is an entry with `"id": null`, a `file` that
+exists and isn't empty, and a `header`. It can be part of a new lesson, or
+be added to the `content_items` of a lesson that already exists.
+`order` is optional, and defaults to 10 more than the highest order
+already used in the lesson.
+
+The `header` is what marks an item for creation, and Skilljar refuses a
+blank one. Pull also writes `"id": null` entries, for HTML files it can't
+match to anything in Skilljar, such as the old file left behind when an
+item's header changes. Those never have a `header`. `push:create` lists
+them and leaves them alone, since creating one would publish a stale
+copy. Give one a `header` if you do want it created, or delete the file.
+
+Lesson titles and headers can be up to 500 characters.
+
+### Running it
+
+```bash
+syncjar push:create --dry-run                # check everything and show the plan; write nothing
+syncjar push:create                          # create, asking once per course
+syncjar push:create --course <dir>           # one course
+syncjar push:create --force                  # create without asking
+syncjar push:create --allow-duplicate        # allow a title or content that already exists
+syncjar push:create --allow-branch feat/x    # allow a content-repo branch other than dev and main
+```
+
+Everything is checked before anything is written, and one problem in any
+course means nothing is created. By default `push:create` also refuses a
+new lesson whose title matches an existing lesson in the course, ignoring
+case, and a new item whose content matches an item already in its lesson.
+That is what a create run twice by mistake would look like, so
+`--allow-duplicate` is needed to go ahead.
+
+Without a terminal to answer the prompt, as in CI, nothing is created and
+the command exits 1 unless you pass `--force`.
+
+### What it writes back
+
+Each lesson and item is read back after it is created, and its new id is
+written to `lessons-meta.json` straight away. Each content file is then
+renamed to the name pull would give it, `<header>-<id>.html`. A run that
+stops partway therefore leaves the files describing exactly what exists in
+Skilljar, and running it again creates only the rest.
+
+Afterwards, run `pull` to fill in the rest of each new lesson's record.
+Skilljar trims the ends of the HTML, so that pull may also remove a final
+newline from the new files.
+
+### When something fails
+
+A content item can't be deleted on its own through the API, only by
+deleting its lesson. So:
+
+- **In a new lesson**, a failed create or a read-back that doesn't match
+  what was sent deletes the lesson, and its items with it, and puts
+  `lessons-meta.json` back as it was.
+- **In an existing lesson**, a new item that doesn't read back as sent
+  keeps its id in `lessons-meta.json` and the run stops. Run `push` to
+  correct its content, or delete the item in the dashboard.
+
+A create that fails with a server error is not retried, because it may have
+gone through anyway, and a retry would make a second copy. For the same
+reason, after any failed create `push:create` looks for a lesson at that
+order with that title, or an item with that order and header. If it finds
+one, it records it and carries on.
+
+Everything `push:create` makes is created through the API, so
+[`check:drift`]({{ site.baseurl }}{% link checks/drift.md %}) doesn't
+report it.
