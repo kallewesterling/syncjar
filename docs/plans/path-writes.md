@@ -1,8 +1,10 @@
 # Plan: manage learning paths from local files
 
-Status: proposed, nothing built. Writes use API v2 (decided 2026-12-03).
-Phase 0 is next, and needs a v2 client with `paths:write`; see "v2,
-decided".
+Status: writes use API v2 (decided 2026-12-03). Phase 0 ran on
+2026-12-03, every step but 6 (learners), which needs a person; results are
+in `CLAUDE.md` under "Path writes". Step 1 passed, so the plan stands, with
+the changes below marked *Phase 0*. The biggest: **unpublishing a path
+deletes the path**, so nothing here may unpublish one. Phase 1 is next.
 
 ## For the agent picking this up
 
@@ -55,7 +57,7 @@ nothing can push from it as it stands.
 | Remove a course | `DELETE …/path-items/{item_id}` | `DELETE /v2/published-paths/{id}/path-items/`, in bulk |
 | Reorder | `PATCH …/path-items/{item_id}` with `order`, one item at a time | `PATCH /v2/published-paths/{id}/path-items/`, in bulk |
 | Delete a path | `DELETE /paths/{id}` | `DELETE /v2/paths/` |
-| Unpublish | `DELETE /domains/{d}/published-paths/{id}` | `DELETE /v2/published-paths/` |
+| Unpublish | `DELETE /domains/{d}/published-paths/{id}` | `DELETE /v2/published-paths/`; *Phase 0*: this deletes the path too |
 
 v1 has no `POST /paths`: creating a path there means publishing it, on one
 domain, in the same call. The spec says only `title` is required for the
@@ -132,7 +134,10 @@ Syncjar can read, there is nothing to compare local files against.
 
 Pull changes only, no writes. For each domain a path is published on,
 record its items as the published path holds them, in order, in a new
-file, so `path-items.json` keeps meaning what it means today. For example
+file, so `path-items.json` keeps meaning what it means today. *Phase 0:*
+v1's `GET /domains/{d}/published-paths/{id}/path-items` carries `order`
+and the published course's id and course id, and every id is the same in
+v2, so pull stays on v1 and the v1 key. For example
 `published-items.json`:
 
 ```json
@@ -166,11 +171,18 @@ Make each published path's courses, and their order, match
    it costs learners something.
 3. **Warn before the prompt** when a run would leave a path on a domain
    with no visible course, which closes its registration.
-4. **Write**: adds, then moves (sequenced if orders must be unique), then
-   removals. Stop at the first failure.
-5. **Read back** every touched path, and fail on any item not where the
+4. **Write**, per published path: every move in one bulk `PATCH`, then
+   every add in one bulk `POST`, then removals. *Phase 0:* orders are
+   unique within a path, but checked across the whole request, so a swap
+   or rotation needs no temporary order if it is one request. A course can
+   be in a path only once. Refuse, rather than sequence, an add or move to
+   an order that an item being removed still holds. Treat any failed row in
+   a 207 as a failure, and stop.
+5. **Never unpublish** to remove a path from a domain: *Phase 0* showed
+   that deletes the path.
+6. **Read back** every touched path, and fail on any item not where the
    file says, or any other item that moved.
-6. **Write ids back** for added items, atomically.
+7. **Write ids back** for added items, atomically.
 
 ## Phase 3: create and publish paths
 
@@ -179,9 +191,11 @@ as for courses. It is published **hidden**, on a domain named with
 `--publish <domain> --slug <slug>`. There is no default domain. Without
 `--publish` the path is created on no domain, which v2 allows. Items in its
 `published-items.json` need a published path, so they are added straight
-after the publish, through Phase 2's code. A failure rolls back: the
-items, then the published path, then the path, each deleted by the id this
-run created and no other, since v2's deletes are bulk and hard.
+after the publish, through Phase 2's code. A failure rolls back by
+deleting the path this run created, by its id and no other: *Phase 0*
+showed that a path's delete takes its published path with it, and that an
+unpublish takes the path. A path slug needs no hyphen (*Phase 0*), so
+validate against `^[a-z0-9]+(-[a-z0-9]+)*$`, not the course pattern.
 
 Which command it belongs to, `push:create` or `push:paths`, is decided
 after Phase 2, by which reads it shares more with.

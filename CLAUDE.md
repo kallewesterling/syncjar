@@ -787,6 +787,89 @@ whether a hidden course stays off the catalog for a signed-out visitor (the
 staging domain has no `/catalog` page); whether the dashboard shows the new
 lesson order; and whether progress survives a reorder or an unpublish.
 
+## Path writes
+
+Phase 0 of `docs/plans/path-writes.md`, run on 2026-12-03 through v2 with
+a client holding exactly `paths:read`, `paths:write`,
+`published-courses:read`, `courses:read` and `domains:read`. It used
+throwaway paths and four throwaway courses made with the v1 key, every one
+published hidden on the staging domain only, and all deleted afterwards.
+Every course, published course, path, published path and path item on both
+domains, read through both v1 and v2, was snapshotted before and diffed
+after; nothing moved.
+
+**Unpublishing a path deletes the path.** `DELETE /v2/published-paths/{id}`
+returned 204, and then the path itself read 404 in v1 and v2, though its id
+differed from the published path's. That happened twice, on paths
+published on one domain; a path on several domains is untested. The other
+way round holds too: `DELETE /v2/paths/{id}` on a published path removes
+its published path. Both are hard deletes. So Syncjar must never unpublish
+a path to take it out of sight: `is_hidden` does that, and
+`push:published-settings` writes it.
+
+Reads:
+
+- **Paths, published paths and path items have the same ids in v1 and
+  v2**, every one of each. A path item also has the same id in
+  `GET /v1/paths/{id}/path-items` and in a published path's item list.
+- **v1's `GET /domains/{d}/published-paths/{id}/path-items` carries
+  `order`** and `published_course: { id, course_id, slug }`; it is
+  `GET /paths/{id}/path-items`, which `pull:paths` reads, that has none.
+  v2's `GET /v2/published-paths/{id}/path-items/` carries `order` and a
+  `published_course` relationship. All 155 items in the catalog had the
+  same order and published course in both.
+- On 15 of 20 published paths, the path's id equals the published path's.
+
+Writes, each read back through v2 and v1:
+
+- **`POST /v2/paths/` with only `title`** returned 200 with a per-row
+  result: the path, with defaults (`course_name_singular: "Course"`, empty
+  descriptions). It is on no domain, and v1's `GET /paths/{id}` reads it.
+- **`POST /v2/published-paths/`** with `slug`, `is_hidden: true` and
+  `path` and `domain` relationships (the domain by its v2 id, from
+  `GET /v2/domains/`) returned 200; it read back hidden, with that slug.
+  **A slug without a hyphen is accepted for a path**, unlike a course's.
+- **On a path with no visible course, v1's `offer.registration_open` is
+  false while v2's `registration_status` reads `OPEN`.** v2 reports the
+  setting; v1 reports the outcome (see "a path with no visible course" in
+  "Settings writes").
+- **v2's bulk writes answer per row**: 200 when every row succeeds, 207
+  when any fails, each row with `status` and, if it failed, an `error`
+  with `code`, `source.pointer` (such as `/data/0/attributes/order`) and
+  `detail`. A failed PATCH row names the item's id; a failed POST row has
+  only its index. Every failure below wrote nothing.
+- **Refusals**, each a 207 failed row:
+  - a second publish of a path on a domain: `already_published`, "This
+    path is already published, or was published to this domain before."
+    After an unpublish it is moot, since the path is gone;
+  - a slug another path holds on the domain: `validation_error`, "This slug
+    is already used on the domain." It was free again at once after its
+    path was unpublished;
+  - **an item at an order another item holds**, on add or on a single
+    move: `validation_error`, "Another item of this path already has this
+    order.";
+  - **a course already in the path**: `already_in_path`.
+- **Items**: three added in one POST at orders 10, 20, 30 read back as
+  sent, in both APIs.
+- **Reordering**: a PATCH moving one item changed only its `order`; its id
+  and the other items stayed. **A swap of two items in one PATCH
+  succeeded**, although each row's new order was held by the other row at
+  the time: the uniqueness check applies to the request as a whole. So a
+  reorder needs no temporary order if it goes in one request.
+- **Removing**: `DELETE …/path-items/{item_id}` returned 204, and the bulk
+  `DELETE …/path-items/` 200 with `status: deleted` per row. The other
+  items stayed, and the course stayed published. A path with no items is
+  allowed.
+- **A client without `paths:write` gets a 403** `permission_denied` on a
+  path write.
+- The experiments were 36 requests in about 20 seconds.
+
+Not established: what removing a course from a path, or reordering one,
+does to a learner enrolled in the path (that needs a person looking); a
+path on more than one domain; and whether a course published on another
+domain can be added (not tried, since it would write a reference to a live
+course).
+
 ## Quiz writes: what the API does, as opposed to what the spec says
 
 Established on 2026-09-28 against throwaway quizzes that were never attached
