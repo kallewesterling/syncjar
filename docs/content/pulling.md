@@ -40,9 +40,10 @@ rely on every entry in `content_items` having one.
 
 An HTML file that matches no item in Skilljar stays, with `"id": null` in
 `lessons-meta.json`. A pull also keeps lessons and items you've added for
-[`push:create`]({{ site.baseurl }}{% link content/pushing.md %}#creating-lessons-and-content-items-pushcreate)
+[`push:create`]({{ site.baseurl }}{% link content/pushing.md %}#creating-courses-lessons-and-content-items-pushcreate)
 that haven't been created yet. Lessons with no `id` stay in the file and
-keep their directory names, and new items keep their `header`.
+keep their directory names, and new items keep their `header`. A course
+directory whose `details.json` has no `id` is left alone entirely.
 
 ### Quizzes
 

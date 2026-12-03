@@ -16,18 +16,21 @@ and version scheme in `CLAUDE.md`.
 
 ### Added
 
-- `push:create` creates new lessons, and new HTML content items, in courses
-  that already exist in Skilljar, from `lessons-meta.json` entries with no
-  id. It checks everything before writing, asks once per course, reads each
-  create back, records each id as it goes and renames the file to the name
-  pull would give it. A new lesson that fails partway is deleted again.
-  Creating courses isn't supported yet.
+- `push:create` creates new courses, lessons and HTML content items from
+  local records with no id: a course directory whose `details.json` has no
+  id, and `lessons-meta.json` entries without one. It checks everything
+  before writing, asks once per course, reads each create back, records
+  each id as it goes and renames the file to the name pull would give it.
+  A new course or lesson that fails partway is deleted again, and a new
+  course's files are put back as they were. New courses are not published,
+  and creating one always asks, even with `--force`.
 
 ### Changed
 
 - `pull` keeps lessons and content items that are waiting for
-  `push:create`, and `push` and `push:lesson-settings` skip them, with a
-  note saying they need creating.
+  `push:create`. `push`, `push:lesson-settings` and `push:course-settings`
+  skip them, and course directories with no id, with a note saying they
+  need creating.
 - The v1 client can be told not to retry a request's 5xx responses
   (`retryServerErrors: false`). `push:create` uses this, since a create that
   fails with a server error may have gone through.

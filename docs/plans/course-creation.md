@@ -2,8 +2,9 @@
 
 Status: Phase 0 done on 2026-11-30, and all seven experiments ran. Steps 3
 and 4 passed, so the plan stands. The results are in `CLAUDE.md` under
-"Course writes". Phase 1's first half is built: `push:create` creates
-lessons and content items in existing courses. Creating courses is next.
+"Course writes". Phase 1 is built: `push:create` creates courses, and
+lessons and content items in new and existing courses. Phase 2
+(publishing) is next.
 
 ## For the agent picking this up
 

@@ -25,6 +25,7 @@ import { listCourseDirs } from '#lib/content/course-dirs.mjs';
 import { mapWithConcurrency } from '#lib/concurrency.mjs';
 import { fetchCourses, fetchLessons, fetchContentItems } from '#lib/skilljar/fetch.mjs';
 import { planCourse } from '#lib/push/plan.mjs';
+import { isNewCourse, newCourseNote } from '#lib/push/create-plan.mjs';
 import { renderDiff, renderValueChange } from '#lib/push/render-diff.mjs';
 import { ok, warn, skip, change, muted, heading } from '#lib/ui.mjs';
 import {
@@ -104,7 +105,9 @@ async function readLocalCourse(coursesDir, courseFolder) {
   const localHtmlByItemId = new Map();
   for (const lesson of lessons) {
     if (argv.lesson && lesson.slug !== argv.lesson) continue;
-    for (const item of lesson.content_items) {
+    // A hand-written lesson for push:create, such as a SECTION, may have no
+    // content_items at all.
+    for (const item of lesson.content_items ?? []) {
       if (!item.id) continue;
       try {
         localHtmlByItemId.set(item.id, await fs.readFile(path.join(courseDir, item.file), 'utf8'));
@@ -403,9 +406,15 @@ async function applyContentAction(action) {
     ? [argv.course]
     : await listCourseDirs(coursesDir);
 
+  // A course with no id has nothing upstream to compare with, and an
+  // undefined course_id would read every lesson in the organisation.
   const locals = (await Promise.all(
     courseFolders.map(folder => readLocalCourse(coursesDir, folder))
-  )).filter(Boolean);
+  )).filter(Boolean).filter(local => {
+    if (!isNewCourse(local.courseDetails)) return true;
+    console.log(muted(newCourseNote(local.courseFolder)));
+    return false;
+  });
 
   if (locals.length === 0) {
     console.log(chalk.yellow('Nothing to scan.'));

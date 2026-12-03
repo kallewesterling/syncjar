@@ -1,6 +1,6 @@
 /**
- * push:create — create lessons and HTML content items in existing courses,
- * from lessons-meta.json entries that have no id yet (see create-plan.mjs).
+ * push:create — create courses, lessons and HTML content items from local
+ * records that have no id yet (see create-plan.mjs).
  *
  * A separate command from `push`, because creating is a different decision
  * from editing: `push` only updates what exists, and skips courses it
@@ -14,8 +14,12 @@
  * the API; if its read-back differs, its id is recorded anyway and the run
  * stops, so `push` can correct the content.
  *
- * Creating courses is not supported yet. Behaviour this relies on was
- * established in Phase 0; see CLAUDE.md, "Course writes".
+ * A new course is all or nothing: if any of it fails, every lesson the run
+ * made in it is deleted, then the course, and both files are put back. It is
+ * never published, and creating one always asks, even with --force.
+ *
+ * Behaviour this relies on was established in Phase 0; see CLAUDE.md,
+ * "Course writes".
  */
 import fs from 'fs-extra';
 import path from 'path';
@@ -28,9 +32,13 @@ import { workRoot } from '#lib/paths.mjs';
 import { createSkilljarClient, failCleanly, errorDetail } from '#lib/skilljar/client.mjs';
 import { fetchCourses, fetchLessons, fetchContentItems } from '#lib/skilljar/fetch.mjs';
 import { listCourseDirs } from '#lib/content/course-dirs.mjs';
-import { writeJsonAtomic } from '#lib/content/atomic-write.mjs';
+import { writeJsonAtomic, writeFileAtomic } from '#lib/content/atomic-write.mjs';
+import { hasNoId } from '#lib/content/lesson-meta.mjs';
 import { guardBranch } from '#lib/push/settings-run.mjs';
-import { findCreates, hasCreates, planCreates, createRequestCount, verifyLesson, verifyItem, findLandedLesson, findLandedItem } from '#lib/push/create-plan.mjs';
+import {
+  findCreates, hasCreates, planCreates, createRequestCount, verifyLesson, verifyItem, findLandedLesson, findLandedItem,
+  isNewCourse, planNewCourse, duplicateNewTitles, verifyCourse, findLandedCourse
+} from '#lib/push/create-plan.mjs';
 import { readFiles, renameToPulledName } from '#lib/push/create-files.mjs';
 import { ok, warn, fail, skip, change, muted, heading } from '#lib/ui.mjs';
 
@@ -39,8 +47,8 @@ dotenv.config();
 const argv = yargs(hideBin(process.argv))
   .option('course', { type: 'string', description: 'Only this course directory' })
   .option('dry-run', { type: 'boolean', default: false, description: 'Check and show what would be created; write nothing' })
-  .option('force', { type: 'boolean', default: false, description: 'Create without asking' })
-  .option('allow-duplicate', { type: 'boolean', default: false, description: 'Create even where a lesson with the same title, or an item with the same content, already exists' })
+  .option('force', { type: 'boolean', default: false, description: 'Create lessons and items in existing courses without asking. Creating a course always asks' })
+  .option('allow-duplicate', { type: 'boolean', default: false, description: 'Create even where a course or lesson with the same title, or an item with the same content, already exists' })
   .option('allow-branch', { type: 'array', string: true, default: [], description: 'Also allow creating from this content branch' })
   .strict()
   .argv;
@@ -73,18 +81,33 @@ async function confirm(message) {
   return yes;
 }
 
+// Keeps each file's text as read, so a new course that is rolled back gets
+// its files back byte for byte.
 async function readLocalCourse(folder) {
   const dir = path.join(coursesDir, folder);
+  const detailsPath = path.join(dir, 'details.json');
   const metaPath = path.join(dir, 'lessons-meta.json');
+  let raw;
   let details;
   let lessons;
   try {
-    [details, lessons] = await Promise.all([fs.readJson(path.join(dir, 'details.json')), fs.readJson(metaPath)]);
+    raw = { details: await fs.readFile(detailsPath, 'utf8'), lessons: await fs.readFile(metaPath, 'utf8') };
+    details = JSON.parse(raw.details);
+    lessons = JSON.parse(raw.lessons);
   } catch {
     return null;
   }
-  if (!Array.isArray(lessons)) return null;
-  return { folder, dir, metaPath, details, lessons };
+  if (!Array.isArray(lessons) || !details || typeof details !== 'object') return null;
+  return { folder, dir, detailsPath, metaPath, raw, details, lessons };
+}
+
+async function listCourses(client) {
+  const all = [];
+  for (let page = 1; ; page++) {
+    const { data } = await call(() => client.get('/courses', { params: { page, page_size: 100 } }));
+    all.push(...(data.results || []));
+    if (!data.next) return all;
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -148,7 +171,9 @@ async function renameItemFile(course, item, header) {
   item.file = file;
 }
 
-async function applyLessonStep(client, course, step) {
+// `rename: false` leaves the files' names alone, for a new course, which
+// renames everything once the whole course has been created.
+async function applyLessonStep(client, course, step, { rename = true } = {}) {
   const { lesson, body } = step;
   const hadIdKey = 'id' in lesson;
   const originalId = lesson.id;
@@ -205,9 +230,88 @@ async function applyLessonStep(client, course, step) {
     if (created.problems.length) return rollback(`${item.file} did not land as sent: ${created.problems.join('; ')}`);
   }
 
-  for (const { item, body: itemBody } of step.items) await renameItemFile(course, item, itemBody.header);
-  await writeJsonAtomic(course.metaPath, course.lessons);
+  if (rename) {
+    for (const { item, body: itemBody } of step.items) await renameItemFile(course, item, itemBody.header);
+    await writeJsonAtomic(course.metaPath, course.lessons);
+  }
   console.log(ok(`Created lesson "${body.title}" as ${lessonId}, with ${step.items.length} content item(s)`));
+}
+
+// A new course, then its lessons. If any of it fails, everything this run
+// made in the course is deleted, lessons first, because deleting a course
+// leaves its lessons behind (CLAUDE.md), and both files are put back.
+async function applyCourseStep(client, course, steps, knownIds) {
+  const [{ body }, ...lessonSteps] = steps;
+  const lessonsBefore = JSON.parse(course.raw.lessons);
+  let courseId;
+  try {
+    ({ data: { id: courseId } } = await call(() => client.post('/courses', body, NO_SERVER_RETRY)));
+  } catch (err) {
+    courseId = await landedAfterError(err, `course "${body.title}"`, () => listCourses(client), rows => findLandedCourse(rows, body, knownIds));
+    if (!courseId) {
+      console.error(fail(`course "${body.title}": ${describe(err)}`));
+      throw new Stop();
+    }
+  }
+  knownIds.add(courseId);
+  course.details.id = courseId;
+  await writeJsonAtomic(course.detailsPath, course.details);
+
+  async function rollback(reason) {
+    if (reason) console.error(fail(`course "${body.title}": ${reason}`));
+    else console.error(muted(`  rolling back the new course "${body.title}"`));
+    const left = [];
+    for (const step of lessonSteps) {
+      if (hasNoId(step.lesson)) continue;
+      const index = course.lessons.indexOf(step.lesson);
+      try {
+        await call(() => client.delete(`/lessons/${step.lesson.id}`));
+        course.lessons[index] = lessonsBefore[index];
+      } catch (err) {
+        left.push(`lesson ${step.lesson.id} (${describe(err)})`);
+      }
+    }
+    if (!left.length) {
+      try {
+        await call(() => client.delete(`/courses/${courseId}`));
+      } catch (err) {
+        left.push(`course ${courseId} (${describe(err)})`);
+      }
+    }
+    if (left.length) {
+      await writeJsonAtomic(course.metaPath, course.lessons);
+      console.error(chalk.red(`  could not delete ${left.join(', ')}. What is still in Skilljar is recorded in ${course.folder}; delete it there, then remove the ids`));
+    } else {
+      await writeFileAtomic(course.detailsPath, course.raw.details);
+      await writeFileAtomic(course.metaPath, course.raw.lessons);
+      console.error(chalk.yellow(`  deleted the new course ${courseId} and everything created in it; details.json and lessons-meta.json are as they were`));
+    }
+    throw new Stop();
+  }
+
+  let back;
+  try {
+    ({ data: back } = await call(() => client.get(`/courses/${courseId}`)));
+  } catch (err) {
+    return rollback(`created as ${courseId}, but could not be read back (${describe(err)})`);
+  }
+  const problems = verifyCourse(body, back);
+  if (problems.length) return rollback(`Skilljar did not store what was sent: ${problems.join('; ')}`);
+  console.log(ok(`Created course "${body.title}" as ${courseId}`));
+
+  for (const step of lessonSteps) {
+    step.body.course_id = courseId;
+    try {
+      await applyLessonStep(client, course, step, { rename: false });
+    } catch (err) {
+      if (!(err instanceof Stop)) throw err;
+      return rollback(null);
+    }
+  }
+  for (const step of lessonSteps) {
+    for (const { item, body: itemBody } of step.items) await renameItemFile(course, item, itemBody.header);
+  }
+  await writeJsonAtomic(course.metaPath, course.lessons);
 }
 
 async function applyItemStep(client, course, step) {
@@ -246,19 +350,17 @@ async function applyItemStep(client, course, step) {
     return;
   }
 
-  const newCourses = locals.filter(c => !c.details.id);
-  for (const c of newCourses) {
-    console.log(warn(`${c.folder}: details.json has no id. Creating courses isn't supported yet; create the course in Skilljar and pull it first.`));
-  }
-  const candidates = locals.filter(c => c.details.id && hasCreates(c.lessons));
-  const leftoverOnly = locals.filter(c => c.details.id && !hasCreates(c.lessons) && findCreates(c.lessons).leftovers.length);
+  const newCourses = locals.filter(c => isNewCourse(c.details));
+  const existing = locals.filter(c => !isNewCourse(c.details));
+  const candidates = existing.filter(c => hasCreates(c.lessons));
+  const leftoverOnly = existing.filter(c => !hasCreates(c.lessons) && findCreates(c.lessons).leftovers.length);
   for (const c of leftoverOnly) {
     for (const file of findCreates(c.lessons).leftovers) {
       console.log(muted(`  ${c.folder}/${file} has no id and no "header", so it is not created.`));
     }
   }
 
-  if (candidates.length === 0) {
+  if (candidates.length === 0 && newCourses.length === 0) {
     console.log(ok('Nothing to create.'));
     return;
   }
@@ -304,6 +406,36 @@ async function applyItemStep(client, course, step) {
     if (plan.steps.length) plans.push({ course, steps: plan.steps });
   }
 
+  if (!argv['allow-duplicate']) {
+    for (const folders of duplicateNewTitles(newCourses.map(c => ({ folder: c.folder, title: c.details.title })))) {
+      problems.push(`${folders.join(', ')}: these new courses have the same title. Give each its own, or rerun with --allow-duplicate`);
+    }
+  }
+  for (const course of newCourses) {
+    const { body, problems: courseProblems } = planNewCourse({
+      courseDir: course.folder,
+      details: course.details,
+      lessons: course.lessons,
+      upstreamCourses,
+      allowDuplicate: argv['allow-duplicate']
+    });
+    problems.push(...courseProblems);
+    const { newLessons } = findCreates(course.lessons);
+    const files = newLessons.flatMap(l => (Array.isArray(l.content_items) ? l.content_items : []).map(i => i?.file));
+    const plan = planCreates({
+      courseDir: course.folder,
+      courseId: null,
+      lessons: course.lessons,
+      upstreamLessons: [],
+      upstreamItemsByLessonId: new Map(),
+      htmlByFile: await readFiles(course.dir, files),
+      allowDuplicate: argv['allow-duplicate']
+    });
+    for (const w of plan.warnings) console.log(warn(w));
+    problems.push(...plan.problems);
+    if (body) plans.push({ course, isNew: true, steps: [{ kind: 'course', body }, ...plan.steps] });
+  }
+
   if (problems.length) {
     console.error(chalk.red(`\n${problems.length} problem(s). Nothing was created:`));
     for (const p of problems) console.error(fail(p));
@@ -315,7 +447,9 @@ async function applyItemStep(client, course, step) {
   for (const { course, steps } of plans) {
     console.log(change(`${course.details.title} ${muted(`(${course.folder}) — ${createRequestCount(steps)} requests`)}`));
     for (const s of steps) {
-      if (s.kind === 'lesson') {
+      if (s.kind === 'course') {
+        console.log(`    new course ${muted(`— not published on any domain; sequential navigation ${s.body.enforce_sequential_navigation ? 'on' : 'off'}`)}`);
+      } else if (s.kind === 'lesson') {
         console.log(`    lesson "${s.body.title}" ${muted(`— ${s.body.type}, order ${s.body.order}, ${s.items.length} item(s)`)}`);
         for (const i of s.items) console.log(muted(`      item "${i.body.header}" from ${i.file}`));
       } else {
@@ -332,22 +466,35 @@ async function applyItemStep(client, course, step) {
 
   let failed = 0;
   let unconfirmed = 0;
-  for (const { course, steps } of plans) {
+  let unconfirmedNew = 0;
+  let createdCourses = 0;
+  for (const { course, isNew, steps } of plans) {
     const lessons = steps.filter(s => s.kind === 'lesson').length;
-    const items = steps.reduce((n, s) => n + (s.kind === 'lesson' ? s.items.length : 1), 0);
-    const message = `Create ${lessons} lesson(s) and ${items} content item(s) in "${course.details.title}"? A content item can only be removed by deleting its lesson.`;
-    if (!argv.force && !(await confirm(message))) {
+    const items = steps.reduce((n, s) => n + (s.kind === 'lesson' ? s.items.length : s.kind === 'item' ? 1 : 0), 0);
+    const message = isNew
+      ? `Create the course "${course.details.title}", with ${lessons} lesson(s) and ${items} content item(s)? It won't be published on any domain.`
+      : `Create ${lessons} lesson(s) and ${items} content item(s) in "${course.details.title}"? A content item can only be removed by deleting its lesson.`;
+    // --force never covers creating a course (docs/plans/course-creation.md).
+    if ((isNew || !argv.force) && !(await confirm(message))) {
       console.log(skip(`Skipped ${course.folder}`));
       // Refused rather than declined: nothing could be asked, so the creates
       // are still pending, and a script calling this has to be able to tell.
-      if (!process.stdin.isTTY) unconfirmed++;
+      if (!process.stdin.isTTY) {
+        unconfirmed++;
+        if (isNew) unconfirmedNew++;
+      }
       continue;
     }
     console.log(heading(`\n${course.details.title}`));
     try {
-      for (const step of steps) {
-        if (step.kind === 'lesson') await applyLessonStep(client, course, step);
-        else await applyItemStep(client, course, step);
+      if (isNew) {
+        await applyCourseStep(client, course, steps, upstreamCourseIds);
+        createdCourses++;
+      } else {
+        for (const step of steps) {
+          if (step.kind === 'lesson') await applyLessonStep(client, course, step);
+          else await applyItemStep(client, course, step);
+        }
       }
     } catch (err) {
       if (!(err instanceof Stop)) throw err;
@@ -358,14 +505,18 @@ async function applyItemStep(client, course, step) {
 
   console.log(muted(`\n${requests} request(s).`));
   if (failed) {
-    console.error(chalk.red('Stopped. lessons-meta.json records what exists in Skilljar; fix the problem above and rerun push:create to create the rest.'));
+    console.error(chalk.red('Stopped. details.json and lessons-meta.json record what exists in Skilljar; fix the problem above and rerun push:create to create the rest.'));
     process.exitCode = 1;
     return;
   }
   if (unconfirmed) {
-    console.error(chalk.red(`${unconfirmed} course(s) not created: there was no terminal to confirm in. Rerun with --force to create without asking.`));
+    const hint = unconfirmedNew === unconfirmed
+      ? 'Creating a course always asks, even with --force, so run it in a terminal.'
+      : 'Rerun with --force to create lessons and items without asking; creating a course always asks.';
+    console.error(chalk.red(`${unconfirmed} course(s) not created: there was no terminal to confirm in. ${hint}`));
     process.exitCode = 1;
     return;
   }
-  if (plans.length) console.log(ok(chalk.bold('Created and verified. Run pull to fill in the rest of each new lesson\'s record.')));
+  if (plans.length) console.log(ok(chalk.bold('Created and verified. Run pull to fill in the rest of each new record.')));
+  if (createdCourses) console.log(muted(`${createdCourses} new course(s) aren't published on any domain yet. Publish them in the dashboard.`));
 })().catch(err => failCleanly(err, 'push:create failed.'));

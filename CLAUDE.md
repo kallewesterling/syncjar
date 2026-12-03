@@ -681,8 +681,8 @@ Phase 0 of `docs/plans/course-creation.md`, run on 2026-11-30 with the v1 key
 against two throwaway courses, published only hidden and only on the staging
 domain, and deleted afterwards. Every course, every course's lessons and
 every published-course row on both domains were snapshotted before and diffed
-after; none moved, `modified_at` included. `push:create` is built on it,
-for lessons and items in existing courses (Phase 1's first half).
+after; none moved, `modified_at` included. `push:create` is built on it
+(Phase 1): courses, and lessons and items in new and existing courses.
 
 - **`POST /courses` with only `title`, `short_description` and
   `enforce_sequential_navigation`** returned 201. A separate read matched the
@@ -744,6 +744,13 @@ with the same before-and-after snapshot diffing clean:
  500**, an HTML error page, which the client used to retry six times.
  The limit counts characters, not bytes: 500 `é` were accepted.
  `create-plan.mjs` checks both before writing.
+- **A course's `title` and `short_description` are capped at 500 too**,
+ found on 2026-12-01 the same way. At 501 either is a 500, not a 400, and
+ the course list afterwards held no course from the failed creates.
+- **A new course's rollback leaves nothing**: `push:create` failed on the
+ third lesson of a new course, deleted its lessons and then the course, and
+ the course read 404, `GET /lessons?course_id=` listed none, and no course
+ with that title was left in the catalog.
 - **That 500 left nothing behind**: the lesson's item list had no new item.
 - **A content item on a `SECTION` lesson is a 400**,
  `{"lesson_id": ["Lesson must be type=MODULAR"]}`.

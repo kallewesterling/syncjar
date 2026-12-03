@@ -10,7 +10,13 @@ import {
   verifyItem,
   findLandedLesson,
   findLandedItem,
-  MAX_TITLE_LENGTH
+  MAX_TITLE_LENGTH,
+  isNewCourse,
+  newCourseNote,
+  planNewCourse,
+  duplicateNewTitles,
+  verifyCourse,
+  findLandedCourse
 } from '#lib/push/create-plan.mjs';
 
 // Invented fixtures: Syncjar is public, so no real organisation's data.
@@ -247,4 +253,115 @@ test('findLandedLesson and findLandedItem match on order and title or header', (
   const items = [{ id: 'i', order: 20, header: 'Extra' }];
   assert.equal(findLandedItem(items, { order: 20, header: 'Extra' })?.id, 'i');
   assert.equal(findLandedItem(items, { order: 10, header: 'Extra' }), null);
+});
+
+// ---------------------------------------------------------------------------
+// New courses
+// ---------------------------------------------------------------------------
+
+const newDetails = (over = {}) => ({
+  title: 'Container basics',
+  short_description: 'An introduction to containers.',
+  enforce_sequential_navigation: false,
+  ...over
+});
+const catalog = [{ id: 'crs1', title: 'Getting started', short_description: 'Start here.' }];
+const planCourse = (over = {}) => planNewCourse({
+  courseDir: 'Container-basics',
+  details: newDetails(),
+  lessons: [newLesson()],
+  upstreamCourses: catalog,
+  ...over
+});
+
+test('isNewCourse is true only for a details.json with no id', () => {
+  assert.equal(isNewCourse(newDetails()), true);
+  assert.equal(isNewCourse(newDetails({ id: null })), true);
+  assert.equal(isNewCourse(newDetails({ id: 'crs1' })), false);
+  assert.equal(isNewCourse(null), false);
+  assert.equal(isNewCourse([]), false);
+  assert.match(newCourseNote('Container-basics'), /Container-basics: details\.json has no id yet — create the course with push:create/);
+});
+
+test('a valid new course sends only the three fields Phase 0 verified, trimmed', () => {
+  const { body, problems } = planCourse({ details: newDetails({ title: ' Container basics ', id: null }) });
+  assert.deepEqual(problems, []);
+  assert.deepEqual(body, {
+    title: 'Container basics',
+    short_description: 'An introduction to containers.',
+    enforce_sequential_navigation: false
+  });
+});
+
+test('a new course needs all three fields, and refuses any other', () => {
+  const { body, problems } = planCourse({
+    details: { title: ' ', short_description: '', long_description_html: '<p>x</p>' }
+  });
+  assert.equal(body, null);
+  assert.ok(problems.some(p => /unknown field "long_description_html"/.test(p)));
+  assert.ok(problems.some(p => /"title" is required/.test(p)));
+  assert.ok(problems.some(p => /"short_description" is required/.test(p)));
+  assert.ok(problems.some(p => /"enforce_sequential_navigation" is required/.test(p)));
+  assert.ok(problems.every(p => p.startsWith('Container-basics: new course: ')));
+});
+
+test('a new course refuses fields over the length limit', () => {
+  const long = 'x'.repeat(MAX_TITLE_LENGTH + 1);
+  const { problems } = planCourse({ details: newDetails({ title: long, short_description: long }) });
+  assert.ok(problems.some(p => /"title" is longer than 500/.test(p)));
+  assert.ok(problems.some(p => /"short_description" is longer than 500/.test(p)));
+});
+
+test('every lesson in a new course must be new', () => {
+  const { problems } = planCourse({ lessons: [newLesson(), existing()] });
+  assert.ok(problems.some(p => /lesson "Intro" has an id, but every lesson in a new course is new/.test(p)));
+});
+
+test('a title already in the catalog is refused, ignoring case, unless allowDuplicate', () => {
+  const twin = planCourse({ details: newDetails({ title: 'getting STARTED' }) });
+  assert.ok(twin.problems.some(p => /a course titled "Getting started" already exists in Skilljar \(crs1\)/.test(p)));
+  assert.deepEqual(planCourse({ details: newDetails({ title: 'getting STARTED' }), allowDuplicate: true }).problems, []);
+});
+
+test('duplicateNewTitles groups new courses that share a title', () => {
+  const groups = duplicateNewTitles([
+    { folder: 'A', title: 'Basics' },
+    { folder: 'B', title: 'basics ' },
+    { folder: 'C', title: 'Advanced' },
+    { folder: 'D', title: undefined }
+  ]);
+  assert.deepEqual(groups, [['A', 'B']]);
+});
+
+test('a new course plans its lessons with no upstream lessons, and counts the course', () => {
+  const plan = planCreates({
+    courseDir: 'Container-basics',
+    courseId: null,
+    lessons: [newLesson()],
+    upstreamLessons: [],
+    upstreamItemsByLessonId: new Map(),
+    htmlByFile: new Map([['lessons/30-Next-steps/page.html', '<p>Next</p>']])
+  });
+  assert.deepEqual(plan.problems, []);
+  assert.equal(plan.steps[0].body.course_id, null);
+  assert.equal(createRequestCount([{ kind: 'course' }, ...plan.steps]), 2 + 4);
+});
+
+test('verifyCourse compares what was sent with what was read back', () => {
+  const body = planCourse().body;
+  assert.deepEqual(verifyCourse(body, { ...body, title: 'Container basics ' }), []);
+  const problems = verifyCourse(body, { ...body, short_description: 'Other', enforce_sequential_navigation: true });
+  assert.equal(problems.length, 2);
+});
+
+test('findLandedCourse only takes a course that was not in the catalog before the run', () => {
+  const body = planCourse().body;
+  const known = new Set(['crs1', 'old']);
+  const rows = [
+    { id: 'old', title: body.title, short_description: body.short_description },
+    { id: 'new', title: body.title, short_description: body.short_description },
+    { id: 'other', title: body.title, short_description: 'Different' }
+  ];
+  assert.equal(findLandedCourse(rows, body, known)?.id, 'new');
+  assert.equal(findLandedCourse(rows.slice(0, 1), body, known), null);
 });

@@ -26,7 +26,7 @@ pull and push:
 | What | Pulled by | Pushed by |
 |---|---|---|
 | Course and lesson titles, content items | `pull` | `push` |
-| New lessons and content items | — | `push:create` |
+| New courses, lessons and content items | — | `push:create` |
 | Quizzes | `pull` | `push:quizzes` |
 | Learning paths | `pull:paths` | `push:paths` |
 | Per-domain slugs and visibility | `pull:slugs`, `pull:paths` | `push:published-settings` |
