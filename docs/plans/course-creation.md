@@ -159,8 +159,8 @@ unused order, and then into place.
 
 - Deleting courses, lessons or content items from local files. A missing
   local file must never mean "delete upstream".
-- Creating learning paths, or adding a course to one. Do that in a separate
-  plan once Phase 1 is in use.
+- Creating learning paths, or adding a course to one. That has its own
+  plan, [`path-writes.md`](path-writes.md).
 - Asset and rating content items.
 
 ## Docs, in the same PR as the code
