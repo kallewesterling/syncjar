@@ -39,12 +39,13 @@ import {
   addsBody,
   movesBody,
   normaliseV2Item,
-  normaliseV2PublishedCourse,
   planPathItems,
-  readRows,
   removalsBody,
   verifyPathItems
 } from '#lib/push/path-items.mjs';
+import { readPathCatalog, sendRows } from '#lib/push/path-catalog.mjs';
+import { newPathNote } from '#lib/push/path-create.mjs';
+import { isNewCourse } from '#lib/push/create-plan.mjs';
 import { ok, warn, fail, skip, change, muted, heading } from '#lib/ui.mjs';
 
 dotenv.config();
@@ -68,6 +69,10 @@ async function readPaths() {
   for (const { dir, data } of await readDirFiles(pathsDir, ITEMS_FILE)) {
     const detailsPath = path.join(pathsDir, dir, 'details.json');
     const details = (await fs.pathExists(detailsPath)) ? await fs.readJson(detailsPath) : {};
+    if (!data?.path_id && isNewCourse(details)) {
+      console.log(muted(newPathNote(dir)));
+      continue;
+    }
     out.push({ dir, file: data, details, id: data?.path_id ?? details.id });
   }
   return out;
@@ -121,10 +126,7 @@ async function askTyped(question) {
 
   let domainNameById, publishedCourses, publishedPaths, titleById;
   try {
-    domainNameById = new Map((await listAllV2(client, '/domains/')).map(d => [d.id, d.attributes?.name]));
-    publishedCourses = (await listAllV2(client, '/published-courses/')).map(pc => normaliseV2PublishedCourse(pc, domainNameById));
-    publishedPaths = await listAllV2(client, '/published-paths/');
-    titleById = new Map((await listAllV2(client, '/courses/')).map(c => [c.id, c.attributes?.title]));
+    ({ domainNameById, publishedCourses, publishedPaths, titleById } = await readPathCatalog(client));
   } catch (err) {
     v2Fail(err, 'Could not read the domains, published courses, published paths and courses.');
   }
@@ -249,16 +251,9 @@ async function askTyped(question) {
     process.exitCode = 1;
   };
   const send = async (p, method, rows, body, success) => {
-    let res;
-    try {
-      res = await client.request({ method, url: `/published-paths/${p.publishedPathId}/path-items/`, data: body });
-    } catch (err) {
-      stop(p, `the ${method.toUpperCase()} failed: ${describe(err)}`);
-      return null;
-    }
-    const { results, failures } = readRows(rows, res.data, success);
-    if (failures.length) {
-      stop(p, `the ${method.toUpperCase()} was answered ${res.status}, and not every row landed: ${failures.join('; ')}`);
+    const { results, error } = await sendRows(client, { method, url: `/published-paths/${p.publishedPathId}/path-items/`, rows, body, success });
+    if (error) {
+      stop(p, error);
       return null;
     }
     return results;

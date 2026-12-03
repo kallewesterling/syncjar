@@ -65,7 +65,12 @@ export function normaliseV2PublishedCourse(pc, domainNameById) {
 export function planPathItems({ label, domain, local, upstream, publishedCourses, courseIdByDir = null, nameOf = (id) => id }) {
   const problems = [];
   const pcById = new Map(publishedCourses.map(pc => [pc.id, pc]));
-  const pcOnDomain = new Map(publishedCourses.filter(pc => pc.domain === domain).map(pc => [pc.course_id, pc]));
+  // An unpublished course's row stays in v2's list, `live: false`, so a
+  // course can have a dead row and a live one on a domain.
+  const pcOnDomain = new Map();
+  for (const pc of publishedCourses.filter(pc => pc.domain === domain)) {
+    if (!pcOnDomain.has(pc.course_id) || (pc.live && !pcOnDomain.get(pc.course_id).live)) pcOnDomain.set(pc.course_id, pc);
+  }
   const upstreamById = new Map(upstream.map(i => [i.id, i]));
   const courseName = (pcId) => {
     const pc = pcById.get(pcId);

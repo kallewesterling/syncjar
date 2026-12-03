@@ -45,8 +45,22 @@ and version scheme in `CLAUDE.md`.
   one for its removals. It refuses what Skilljar would before writing, asks
   once, and reads every path back. Removals always need their count typed,
   even with `--force`. It never unpublishes a path.
+- `push:create-path --path <dir>` creates a path from a directory whose
+  `details.json` has no id, through API v2. With `--publish <domain> --slug
+  <slug>` it publishes the path hidden on that domain and adds the courses
+  its `published-items.json` lists. Only the title is sent; `push:paths`
+  writes the other fields. Everything is checked first, a run always asks,
+  every step is read back, and a failure deletes the path the run created
+  and restores `details.json`. It records the id, `published.json` and
+  `published-items.json` as `pull:paths` writes them.
 
 ### Changed
+
+- `push:paths` and `push:path-items` skip a path directory with no id yet,
+  naming `push:create-path`, instead of reporting it missing from Skilljar
+  or refusing the run.
+- `push:path-items` doesn't retry its POST on a server error, and resolves a
+  course to its live published course when an unpublished row is left too.
 
 - `pull:paths` also writes `published-items.json` for each published path:
   its courses on each domain, in the order learners see them, with each

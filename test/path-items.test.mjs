@@ -61,6 +61,14 @@ test('a course id resolves to its published course on this domain, not another',
   assert.deepEqual(p.adds.map(a => a.published_course_id), ['pa']);
 });
 
+test('a course id prefers its live row over an unpublished one, in either order', () => {
+  const dead = { id: 'pdead', course_id: 'ca', domain: D, is_hidden: true, live: false };
+  for (const list of [[dead, ...pcs], [...pcs, dead]]) {
+    const p = planPathItems({ label: 'x', domain: D, local: [{ order: 10, course_id: 'ca' }], upstream: [], publishedCourses: list });
+    assert.deepEqual(p.adds.map(a => a.published_course_id), ['pa']);
+  }
+});
+
 test('an item in Skilljar the file does not hold is a removal', () => {
   const p = plan([['i1', 'pa', 10], ['i2', 'pb', 20]], kept([['i1', 10]]));
   assert.deepEqual(p.removals.map(r => r.id), ['i2']);

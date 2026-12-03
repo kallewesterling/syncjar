@@ -33,6 +33,7 @@
     "push:paths": "node src/commands/push/paths.mjs",
     "push:lesson-settings": "node src/commands/push/lesson-settings.mjs",
     "push:lesson-order": "node src/commands/push/lesson-order.mjs",
+    "push:create-path": "node src/commands/push/create-path.mjs",
     "push:path-items": "node src/commands/push/path-items.mjs",
     "push:published-settings": "node src/commands/push/published-settings.mjs",
     "generate:courses": "node src/commands/generate/courses.mjs",

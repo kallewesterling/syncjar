@@ -159,6 +159,7 @@ next `syncjar update` replaces. The preview commands (`serve`,
 | `npm run push:paths` | Push path titles, descriptions, header and item naming from each path's `details.json` |
 | `npm run push:lesson-settings` | Push lesson `optional`, description and tooltip from `lessons-meta.json` |
 | `npm run push:lesson-order` | Push each course's lesson order from `lessons-meta.json` |
+| `npm run push:create-path -- --path <dir> [--publish <domain> --slug <slug>]` | Create a path from a directory with no id, optionally published hidden with its first courses (API v2; always asks) |
 | `npm run push:path-items` | Push each published path's courses and their order from `published-items.json` (API v2; removals always need typed confirmation) |
 | `npm run push:published-settings` | Push per-domain `hidden` and group visibility from `published.json` |
 | `npm run check:settings` | Report courses and paths whose settings differ from the rest (read-only) |
