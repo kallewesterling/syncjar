@@ -33,6 +33,7 @@ pull and push:
 | Course settings | `pull` | `push:course-settings` |
 | Lesson settings | `pull` | `push:lesson-settings` |
 | Lesson order | `pull` | `push:lesson-order` |
+| A path's courses and their order | `pull:paths` | `push:path-items` |
 
 Keep the content directory in its own git repository. Git history is what
 shows you what changed in Skilljar between two pulls, and the branch it's on

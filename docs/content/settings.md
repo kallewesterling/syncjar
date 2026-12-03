@@ -117,6 +117,71 @@ syncjar push:lesson-order --force            # without asking
 - Without a terminal to answer the prompt, nothing is written unless you
   pass `--force`.
 
+## Path items
+
+`push:path-items` makes each published path's courses, and their order,
+match its `published-items.json`, which
+[`pull:paths`]({{ site.baseurl }}{% link content/pulling.md %}#learning-paths-pullpaths)
+writes. It uses API v2, so it needs a v2 client rather than the API key;
+see [Configuration]({{ site.baseurl }}{% link configuration.md %}#which-commands-need-which)
+for its scopes.
+
+```bash
+syncjar push:path-items --dry-run                 # show every move, add and removal
+syncjar push:path-items                           # write, asking once
+syncjar push:path-items --path <dir-or-id>        # repeatable
+syncjar push:path-items --domain courses.example.com
+syncjar push:path-items --force                   # moves and adds without asking
+```
+
+Edit a domain's list in the file:
+
+- **To reorder**, change the `order` numbers. Every move on a path goes in
+  one request, so a swap needs no temporary order.
+- **To add a course**, add an entry with an `order` and no `id`, naming the
+  course by `published_course_id`, `course_id` or `course_dir`, the course's
+  directory under `COURSE_CONTENT_PATH`:
+
+  ```json
+  { "order": 40, "course_dir": "Container-basics" }
+  ```
+
+  The course must already be published on that domain. Once it's added,
+  the item's id and the rest of the entry are written back to the file, in
+  the form `pull:paths` writes.
+- **To remove a course**, delete its entry. An empty list removes every
+  course from the path on that domain. A domain the file doesn't list is
+  left alone.
+
+Before anything is written, the run refuses:
+
+- an item the path doesn't hold in Skilljar (pull to reconcile);
+- an entry whose `published_course_id` differs from the item's: an item's
+  course can't be changed, so remove it and add the course again instead;
+- a course listed twice, or already in the path under another item;
+- two items at one order;
+- a course that isn't published on that domain, or whose course was deleted;
+- a path that isn't published on a domain the file names. Publishing is not
+  this command's job.
+
+Removals go last, so a run that fails partway has added before it has
+taken anything away. Until then a removed course still holds its order, so
+a move or add to that order is refused: use another order, or remove the
+course in one run and reuse its order in the next.
+
+{: .warning }
+What removing a course from a path does to learners already enrolled in the
+path has not been tested. So a run that removes anything asks you to type
+`remove <count>`, even with `--force`, and without a terminal it writes
+nothing. A run that would leave a path with no visible course on a domain
+warns first, because that closes the path's registration there.
+
+Afterwards each published path is read back, and the run fails if an item
+isn't where the file says or anything else about it changed. If a write
+fails, the run stops. Run it again to finish: it plans from what Skilljar
+holds. It never unpublishes a path, because in Skilljar that deletes the
+path.
+
 ## What isn't pushed, and why
 
 Some settings are left out on purpose:
