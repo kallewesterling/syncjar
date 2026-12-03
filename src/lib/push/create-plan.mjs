@@ -2,9 +2,12 @@
  * create-plan.mjs — what `push:create` would create in one course, checked
  * against a fresh read of Skilljar, without creating any of it.
  *
- * A record to create is an ordinary lessons-meta.json entry without an id:
+ * A record to create is an ordinary pulled record without an id:
  *
- * - a lesson with no `id`, carrying `title`, `type`, `order`, `slug` (its
+ * - a course directory whose details.json has no `id`, carrying `title`,
+ *   `short_description` and `enforce_sequential_navigation`, and whose
+ *   lessons are all new;
+ * - a lesson in lessons-meta.json with no `id`, carrying `title`, `type`, `order`, `slug` (its
  *   directory under `lessons/`) and `content_items`;
  * - a content item with `id: null`, a `file` that exists, and a `header`.
  *
@@ -16,7 +19,7 @@
  *
  * Validation is strict for the reason quiz-create.mjs gives: the API accepts
  * fields it ignores. Only what Phase 0 of docs/plans/course-creation.md
- * verified is sent, so any other field on a new lesson is an error. Nothing
+ * verified is sent, so any other field on a new course or lesson is an error. Nothing
  * in this module makes a request.
  */
 import path from 'path';
@@ -25,11 +28,13 @@ import { normalizeHtml } from '#lib/push/plan.mjs';
 
 export const LESSON_TYPES = ['MODULAR', 'SECTION'];
 
+const NEW_COURSE_KEYS = new Set(['id', 'title', 'short_description', 'enforce_sequential_navigation']);
 const NEW_LESSON_KEYS = new Set(['id', 'slug', 'title', 'type', 'order', 'description_html', 'content_items']);
 const NEW_ITEM_KEYS = new Set(['id', 'file', 'order', 'header']);
 
-// Skilljar's limit for a lesson title and a content-item header, in
-// characters. A longer title is a 400; a longer header is a 500.
+// Skilljar's limit, in characters, for a course title and short description,
+// a lesson title and a content-item header. Over it, a lesson title is a 400
+// and the rest are a 500.
 export const MAX_TITLE_LENGTH = 500;
 
 const isBlank = (value) => typeof value !== 'string' || value.trim() === '';
@@ -137,7 +142,9 @@ function nextOrder(taken) {
  * Plans every create in one course. Inputs, all already read:
  *
  *   courseDir                directory name, for messages
- *   courseId                 the course's id, from details.json
+ *   courseId                 the course's id, from details.json, or null for
+ *                            a course still to be created, whose id the
+ *                            caller fills into each lesson body
  *   lessons                  the local lessons-meta.json
  *   upstreamLessons          `GET /lessons?course_id=` for this course
  *   upstreamItemsByLessonId  Map lesson id -> that lesson's content items, for
@@ -264,9 +271,105 @@ export function planCreates({
   return { steps, problems, warnings };
 }
 
-/** Requests the steps cost: a create and a read-back for each lesson and item. */
+/** Whether a course directory's details.json describes a course to create. */
+export function isNewCourse(details) {
+  return Boolean(details) && typeof details === 'object' && !Array.isArray(details) && hasNoId(details);
+}
+
+/** What the other push commands say about a course directory with no id. */
+export function newCourseNote(courseDir) {
+  return `${courseDir}: details.json has no id yet — create the course with push:create`;
+}
+
+/**
+ * Checks a course to create, from a directory whose details.json has no id.
+ * Every lesson in it must be new too, and is planned by planCreates() with
+ * no upstream lessons. Inputs:
+ *
+ *   courseDir        directory name, for messages
+ *   details          the local details.json
+ *   lessons          the local lessons-meta.json
+ *   upstreamCourses  `GET /courses`
+ *   allowDuplicate   create even where a course with the same title exists
+ *
+ * Returns `{ body, problems }`, where `body` is what `POST /courses` sends:
+ * the three fields Phase 0 verified, and nothing else.
+ */
+export function planNewCourse({ courseDir, details, lessons, upstreamCourses, allowDuplicate = false }) {
+  const errors = [];
+  for (const key of Object.keys(details)) {
+    if (!NEW_COURSE_KEYS.has(key)) {
+      errors.push(`unknown field "${key}"; a new course takes title, short_description and enforce_sequential_navigation. Set others once it exists, with push:course-settings or in the dashboard`);
+    }
+  }
+  if (isBlank(details.title)) errors.push('"title" is required');
+  else if (tooLong(details.title)) errors.push(`"title" is longer than ${MAX_TITLE_LENGTH} characters`);
+  if (isBlank(details.short_description)) errors.push('"short_description" is required, and Skilljar can\'t clear it once set');
+  else if (tooLong(details.short_description)) errors.push(`"short_description" is longer than ${MAX_TITLE_LENGTH} characters`);
+  if (typeof details.enforce_sequential_navigation !== 'boolean') {
+    errors.push('"enforce_sequential_navigation" is required, and must be true or false');
+  }
+  for (const lesson of Array.isArray(lessons) ? lessons : []) {
+    if (lesson && typeof lesson === 'object' && !hasNoId(lesson)) {
+      errors.push(`lesson "${lesson.title ?? lesson.slug ?? lesson.id}" has an id, but every lesson in a new course is new`);
+    }
+  }
+  if (!allowDuplicate && !isBlank(details.title)) {
+    const key = (t) => (t ?? '').trim().toLowerCase();
+    const twin = upstreamCourses.find(c => key(c.title) === key(details.title));
+    if (twin) errors.push(`a course titled "${twin.title}" already exists in Skilljar (${twin.id}). If an earlier run made it, pull to record its id; if both are wanted, rerun with --allow-duplicate`);
+  }
+  if (errors.length) return { body: null, problems: errors.map(e => `${courseDir}: new course: ${e}`) };
+  return {
+    body: {
+      title: details.title.trim(),
+      short_description: details.short_description.trim(),
+      enforce_sequential_navigation: details.enforce_sequential_navigation
+    },
+    problems: []
+  };
+}
+
+/**
+ * Titles that more than one new course in a run would use, ignoring case.
+ * `courses` is [{ folder, title }].
+ */
+export function duplicateNewTitles(courses) {
+  const byKey = new Map();
+  for (const { folder, title } of courses) {
+    if (typeof title !== 'string' || !title.trim()) continue;
+    const key = title.trim().toLowerCase();
+    byKey.set(key, [...(byKey.get(key) ?? []), folder]);
+  }
+  return [...byKey.values()].filter(folders => folders.length > 1);
+}
+
+/** Requests the steps cost: a create and a read-back for each course, lesson and item. */
 export function createRequestCount(steps) {
   return steps.reduce((n, s) => n + 2 + (s.kind === 'lesson' ? s.items.length * 2 : 0), 0);
+}
+
+/** The course read back after its create, compared with what was sent. */
+export function verifyCourse(body, upstream) {
+  const problems = [];
+  if (!sameText(upstream.title, body.title)) problems.push(`title is ${JSON.stringify(upstream.title)}, not ${JSON.stringify(body.title)}`);
+  if (!sameText(upstream.short_description, body.short_description)) problems.push('short_description differs from details.json');
+  if (upstream.enforce_sequential_navigation !== body.enforce_sequential_navigation) {
+    problems.push(`enforce_sequential_navigation is ${JSON.stringify(upstream.enforce_sequential_navigation)}, not ${body.enforce_sequential_navigation}`);
+  }
+  return problems;
+}
+
+/**
+ * After a course create that returned an error, the course it may have made
+ * anyway: one that wasn't in the catalog read before the run, with this
+ * title and short description. Titles aren't unique, so `knownIds` is what
+ * keeps an older course from being taken for this one.
+ */
+export function findLandedCourse(upstreamCourses, body, knownIds) {
+  return upstreamCourses.find(c => !knownIds.has(c.id)
+    && sameText(c.title, body.title)
+    && sameText(c.short_description, body.short_description)) ?? null;
 }
 
 /**

@@ -90,6 +90,13 @@ test('push tells a new item from a leftover by its header', () => {
   assert.match(warnings[1], /leftover\.html has no upstream content-item id — cannot be pushed\. Give it a "header"/);
 });
 
+// A hand-written lesson, such as a SECTION, may have no content_items at all.
+test('push plans a lesson with no content_items list without failing', () => {
+  const { warnings, actions } = planCourse(pushFixture([{ id: 'les1', title: 'Intro' }]));
+  assert.deepEqual(actions, []);
+  assert.deepEqual(warnings, []);
+});
+
 test('push:lesson-settings leaves lessons with no id to push:create', () => {
   const targets = lessonTargets({
     courseDir: 'c',

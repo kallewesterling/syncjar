@@ -124,7 +124,7 @@ export function planCourse({
 
     const upstreamItems = upstreamItemsByLessonId.get(lesson.id) ?? new Map();
 
-    for (const item of lesson.content_items) {
+    for (const item of lesson.content_items ?? []) {
       // The pull records HTML files it found on disk but could not match to an
       // upstream content item with `id: null`. There is nothing to PUT to, so
       // the old code built `/content-items/null`, took a 404, and killed the

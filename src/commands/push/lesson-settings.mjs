@@ -21,7 +21,8 @@ import { readDirFiles, filterByDirOrId } from '#lib/content/read-dirs.mjs';
 import { planSettings, verifySettings } from '#lib/push/settings.mjs';
 import { LESSON_SETTINGS, lessonTargets } from '#lib/push/lesson-settings.mjs';
 import { guardBranch, runSettingsPush } from '#lib/push/settings-run.mjs';
-import { fail } from '#lib/ui.mjs';
+import { isNewCourse, newCourseNote } from '#lib/push/create-plan.mjs';
+import { fail, muted } from '#lib/ui.mjs';
 
 dotenv.config();
 
@@ -41,6 +42,11 @@ async function readCourses() {
   for (const { dir, data: details } of await readDirFiles(coursesDir, 'details.json')) {
     const metaPath = path.join(coursesDir, dir, 'lessons-meta.json');
     if (!(await fs.pathExists(metaPath))) continue;
+    // An undefined course_id would read every lesson in the organisation.
+    if (isNewCourse(details)) {
+      console.log(muted(newCourseNote(dir)));
+      continue;
+    }
     out.push({ dir, details, lessons: await fs.readJson(metaPath) });
   }
   return out;

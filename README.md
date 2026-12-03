@@ -152,7 +152,7 @@ next `syncjar update` replaces. The preview commands (`serve`,
 | `npm run pull:paths` | Pull learning paths, their member courses, and their per-domain slugs |
 | `npm run pull:paths -- --path <query>` | Pull a single path (partial match on directory name or title) |
 | `npm run push` | Push local edits back to Skilljar (with diffs + prompts) |
-| `npm run push:create` | Create new lessons and HTML content items in existing courses, from `lessons-meta.json` entries with no id |
+| `npm run push:create` | Create new courses, lessons and HTML content items from local records with no id |
 | `npm run push:quizzes` | Create quizzes from `quiz-new-*.json` files, and push edits to pulled `quiz-<id>.json` files |
 | `npm run push:course-settings` | Push course settings (sequential navigation, course-time display, labels) from each `details.json` |
 | `npm run push:paths` | Push path titles, descriptions, header and item naming from each path's `details.json` |

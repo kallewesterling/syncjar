@@ -2,7 +2,7 @@
 title: Pushing
 parent: Course content
 nav_order: 3
-description: Push local course titles, lesson titles and HTML content to Skilljar, with a diff of each change, and create new lessons and content items with push:create.
+description: Push local course titles, lesson titles and HTML content to Skilljar, with a diff of each change, and create new courses, lessons and content items with push:create.
 ---
 
 # Pushing
@@ -26,8 +26,9 @@ someone edited in the dashboard since your last pull loses that edit. Run
 [`check:drift`]({{ site.baseurl }}{% link checks/drift.md %}) first, and pull
 if it reports anything.
 
-`push` only updates what already exists in Skilljar. To add lessons and
-content items, use [`push:create`](#creating-lessons-and-content-items-pushcreate).
+`push` only updates what already exists in Skilljar. To add courses,
+lessons and content items, use [`push:create`](#creating-courses-lessons-and-content-items-pushcreate).
+`push` skips a course directory that has no id yet, with a note.
 
 `push` doesn't read settings: changing a setting in `details.json` and running
 `push` reports nothing to do. Settings have
@@ -155,20 +156,38 @@ syncjar push --allow-branch feat/new-lesson    # name another branch explicitly
 The guard checks *which* branch you're on, not whether it's up to date. Pull,
 in both git and Syncjar, before you push.
 
-## Creating lessons and content items (`push:create`)
+## Creating courses, lessons and content items (`push:create`)
 
-`push:create` adds new lessons, and new HTML content items, to courses that
-already exist in Skilljar. You write them into the course directory as a
-pull would, without ids, and the command creates them. It is a separate
-command from `push` because creating is a different decision from editing.
-
-Creating courses isn't supported yet. A course directory whose
-`details.json` has no `id` is reported and skipped; create the course in
-Skilljar and pull it first.
+`push:create` creates new courses, and adds new lessons and HTML content
+items to courses. You write them into the content directory as a pull
+would, without ids, and the command creates them. It is a separate command
+from `push` because creating is a different decision from editing.
 
 ### Describing what to create
 
-A **new lesson** is an entry in the course's `lessons-meta.json` with no
+A **new course** is a course directory whose `details.json` has no `id`,
+next to a `lessons-meta.json` listing its lessons (`[]` for none yet):
+
+```json
+{
+  "title": "Container basics",
+  "short_description": "An introduction to containers.",
+  "enforce_sequential_navigation": false
+}
+```
+
+- All three fields are required. `short_description` can't be cleared once
+  set, through the API or otherwise, so it can't be blank.
+- Other fields are refused. Set them once the course exists, with
+  [`push:course-settings`]({{ site.baseurl }}{% link content/settings.md %}#course-settings)
+  or in the dashboard.
+- Every lesson in a new course is a new lesson, as below.
+- The course is created **unpublished**, so learners can't see it on any
+  domain. Publish it in the dashboard when it's ready.
+- Name the directory as you like. Once the course exists, its id in
+  `details.json` is what ties the directory to it, and pull keeps the name.
+
+A **new lesson** is an entry in a course's `lessons-meta.json` with no
 `id`:
 
 ```json
@@ -211,7 +230,8 @@ shown as a heading above its item's content, and listed in the lesson's
 on-page navigation, so write it as a heading rather than an internal label.
 How it looks depends on your theme.
 
-Lesson titles and headers can be up to 500 characters.
+Course titles and short descriptions, lesson titles and headers can each be
+up to 500 characters.
 
 ### Running it
 
@@ -219,30 +239,34 @@ Lesson titles and headers can be up to 500 characters.
 syncjar push:create --dry-run                # check everything and show the plan; write nothing
 syncjar push:create                          # create, asking once per course
 syncjar push:create --course <dir>           # one course
-syncjar push:create --force                  # create without asking
+syncjar push:create --force                  # lessons and items in existing courses without asking
 syncjar push:create --allow-duplicate        # allow a title or content that already exists
 syncjar push:create --allow-branch feat/x    # allow a content-repo branch other than dev and main
 ```
 
 Everything is checked before anything is written, and one problem in any
 course means nothing is created. By default `push:create` also refuses a
-new lesson whose title matches an existing lesson in the course, ignoring
-case, and a new item whose content matches an item already in its lesson.
-That is what a create run twice by mistake would look like, so
-`--allow-duplicate` is needed to go ahead.
+new course whose title matches a course in Skilljar or another new course,
+a new lesson whose title matches an existing lesson in the course, and a
+new item whose content matches an item already in its lesson, ignoring
+case for titles. That is what a create run twice by mistake would look
+like, so `--allow-duplicate` is needed to go ahead.
 
-Without a terminal to answer the prompt, as in CI, nothing is created and
-the command exits 1 unless you pass `--force`.
+`--force` skips the prompt for lessons and items in existing courses.
+Creating a course always asks, even with `--force`. Without a terminal to
+answer the prompt, as in CI, nothing is created and the command exits 1:
+courses always, and lessons and items unless you pass `--force`.
 
 ### What it writes back
 
-Each lesson and item is read back after it is created, and its new id is
-written to `lessons-meta.json` straight away. Each content file is then
-renamed to the name pull would give it, `<header>-<id>.html`. A run that
-stops partway therefore leaves the files describing exactly what exists in
-Skilljar, and running it again creates only the rest.
+Each course, lesson and item is read back after it is created, and its new
+id is written to `details.json` or `lessons-meta.json` straight away. Each
+content file is then renamed to the name pull would give it,
+`<header>-<id>.html`. A run that stops partway therefore leaves the files
+describing exactly what exists in Skilljar, and running it again creates
+only the rest.
 
-Afterwards, run `pull` to fill in the rest of each new lesson's record.
+Afterwards, run `pull` to fill in the rest of each new record.
 Skilljar trims the ends of the HTML, so that pull may also remove a final
 newline from the new files.
 
@@ -251,7 +275,10 @@ newline from the new files.
 A content item can't be deleted on its own through the API, only by
 deleting its lesson. So:
 
-- **In a new lesson**, a failed create or a read-back that doesn't match
+- **In a new course**, any failure deletes every lesson the run made in it,
+  then the course, and puts `details.json` and `lessons-meta.json` back
+  exactly as they were. A new course is created whole or not at all.
+- **In a new lesson** in an existing course, a failed create or a read-back that doesn't match
   what was sent deletes the lesson, and its items with it, and puts
   `lessons-meta.json` back as it was.
 - **In an existing lesson**, a new item that doesn't read back as sent
@@ -260,7 +287,8 @@ deleting its lesson. So:
 
 A create that fails with a server error is not retried, because it may have
 gone through anyway, and a retry would make a second copy. For the same
-reason, after any failed create `push:create` looks for a lesson at that
+reason, after any failed create `push:create` looks for what it may have
+made: a new course with that title and short description, a lesson at that
 order with that title, or an item with that order and header. If it finds
 one, it records it and carries on.
 
