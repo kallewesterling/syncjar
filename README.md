@@ -157,6 +157,7 @@ next `syncjar update` replaces. The preview commands (`serve`,
 | `npm run push:course-settings` | Push course settings (sequential navigation, course-time display, labels) from each `details.json` |
 | `npm run push:paths` | Push path titles, descriptions, header and item naming from each path's `details.json` |
 | `npm run push:lesson-settings` | Push lesson `optional`, description and tooltip from `lessons-meta.json` |
+| `npm run push:lesson-order` | Push each course's lesson order from `lessons-meta.json` |
 | `npm run push:published-settings` | Push per-domain `hidden` and group visibility from `published.json` |
 | `npm run check:settings` | Report courses and paths whose settings differ from the rest (read-only) |
 | `npm run check:drift -- [--since <date or ref>] [--course <query>] [--json]` | List lessons and courses edited in the Skilljar dashboard since the last pull; exits 2 if any were (read-only, API v2) |
@@ -697,6 +698,8 @@ changed fields, and a read-back that exits 1 if anything else moved.
   from this version on, so rerun them first. Until then a file without the
   field has no opinion about it. Slugs are in the same file and are never
   written.
+- Lesson order has its own command, `npm run push:lesson-order`, because
+  two lessons can't share an order and its writes have to be sequenced.
 - **Hiding a path's last visible course closes registration on that path.**
   `push:published-settings` warns before the prompt when a run would do that.
 
