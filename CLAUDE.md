@@ -869,9 +869,43 @@ Writes, each read back through v2 and v1:
   path write.
 - The experiments were 36 requests in about 20 seconds.
 
-Not established: what removing a course from a path, or reordering one,
-does to a learner enrolled in the path (that needs a person looking); a
-path on more than one domain; and whether a course published on another
+**Learners (Phase 0 step 6)**, checked on 2026-12-03 by the maintainer as
+the learner, on a throwaway path of three throwaway courses on the staging
+domain. The learner registered for the path, finished course A and half of
+B, and left C untouched. Between steps the path enrollment and the course
+enrollments were read through v1 and v2:
+
+- **Registering for a path makes no course enrollments.** Each course's
+  enrollment appeared when the learner opened it, A's with `source:
+  self-enrolled` and B's with `source: purchased`, though the path is free.
+  v1's `published-path-enrollments` record has no progress or completion
+  field at all.
+- **A reorder (C, A, B, one PATCH) changed only the order.** The signed-out
+  path page showed the new order at once, the dashboard's path progress
+  stayed at 33%, and every enrollment read back byte for byte the same.
+  "Resume" on the path still went to B, the course last in, not to C.
+- **A removal of B, half done,** left B's enrollment byte for byte the same:
+  active, in progress, on the dashboard at 50%, its lessons opening with
+  their ticks. The dashboard's path progress went from 33% to 50%, so it
+  counts completed courses out of the courses the path holds now, and a
+  half-done course counts for nothing.
+- **Adding B back** returned the path to 33%, and **the new item had B's
+  old path-item id**, as a republished course keeps its published-course id.
+- **A hidden course is left off the path's page** for a signed-out visitor,
+  though it is in the path. Signed in, this organisation's theme shows the
+  path's status and "Resume" but no course list, so this was seen signed
+  out only.
+- **Unexplained:** the dashboard listed the path enrollment with a
+  "Completed" date of the day it began, at 33% and later 50%.
+- Deleting the courses afterwards, with the learner's enrollments in them,
+  returned 204. `GET /v2/enrollments/?filter[course.id]=` then listed none.
+
+So a removal costs a learner nothing in the course, but it recounts every
+enrolled learner's path. That can complete the path for someone who had
+finished the rest; whether that sends a notice or a certificate is untested.
+`push:path-items` keeps typed confirmation for removals for that reason.
+
+Not established: a path on more than one domain; and whether a course published on another
 domain can be added (not tried, since it would write a reference to a live
 course). `push:path-items` refuses one before writing.
 

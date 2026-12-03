@@ -56,6 +56,10 @@ and version scheme in `CLAUDE.md`.
 
 ### Changed
 
+- `push:path-items` now says what a removal does to learners, from a test
+  with one enrolled learner: their progress in the course is kept, but the
+  path's progress is recounted without it, which can complete the path for
+  someone who finished the rest. Removals still need their count typed.
 - `push:paths` and `push:path-items` skip a path directory with no id yet,
   naming `push:create-path`, instead of reporting it missing from Skilljar
   or refusing the run.

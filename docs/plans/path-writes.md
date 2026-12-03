@@ -8,7 +8,8 @@ deletes the path**, so nothing here may unpublish one. Phase 1 is built:
 `pull:paths` writes `published-items.json`, with a top-level `path_id` as
 `published.json` has. Phase 2 is built: `push:path-items`. Phase 3 is
 built as its own v2 command, `push:create-path`, since `push:create` and
-`push:paths` are v1. What remains is Phase 0 step 6 (learners).
+`push:paths` are v1. Phase 0 step 6 (learners) ran the same day; its
+results are in `CLAUDE.md`. The plan is done.
 
 ## For the agent picking this up
 
@@ -174,8 +175,9 @@ Make each published path's courses, and their order, match
    domain, a course listed twice, and anything Phase 0 shows Skilljar
    refuses.
 2. **Show removals separately, and never `--force` them.** Removing a
-   course from a path is what Phase 0 step 6 is about; until then, assume
-   it costs learners something.
+   course from a path is what Phase 0 step 6 is about. *Step 6:* it keeps
+   the learner's course progress but recounts their path progress, which
+   can complete the path, so removals stay typed.
 3. **Warn before the prompt** when a run would leave a path on a domain
    with no visible course, which closes its registration.
 4. **Write**, per published path: every move in one bulk `PATCH`, then
