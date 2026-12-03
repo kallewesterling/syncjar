@@ -30,6 +30,12 @@ and version scheme in `CLAUDE.md`.
   and whether it is free are checked before anything is written, the publish
   is read back, and a row that isn't hidden with that slug is unpublished
   again. Publishing always asks, even with `--force`.
+- `push:lesson-order` makes each course's lesson order in Skilljar match
+  `order` in its `lessons-meta.json`. Since two lessons can't share an
+  order, it sequences the writes so each goes to a free value, moving a
+  lesson to a temporary order for a swap or rotation. It refuses clashes
+  before writing, asks once, and reads each course back. A run that stops
+  partway is finished by running it again.
 
 ### Changed
 

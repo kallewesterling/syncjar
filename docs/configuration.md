@@ -71,7 +71,7 @@ Skilljar's API reference covers both, including how to get credentials:
 **v1 API key (`SKILLJAR_API_KEY`):**
 `pull`, `pull:slugs`, `pull:paths`, `push`, `push:create`, `push:quizzes`,
 `push:course-settings`, `push:paths`, `push:lesson-settings`,
-`push:published-settings`, `check:settings`, `check:membership`,
+`push:lesson-order`, `push:published-settings`, `check:settings`, `check:membership`,
 `export:students`, `sync:users`, `group:audit`, `group:revoke`, and
 `build:preview`, which runs `pull`.
 

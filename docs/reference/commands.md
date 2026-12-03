@@ -35,6 +35,7 @@ and *none* runs locally.
 | [`push:course-settings`]({{ site.baseurl }}{% link content/settings.md %}#course-settings) | Course settings from `details.json` | yes, one prompt | v1 |
 | [`push:paths`]({{ site.baseurl }}{% link content/settings.md %}#path-details-lesson-settings-and-visibility) | Path details from `details.json` | yes, one prompt | v1 |
 | [`push:lesson-settings`]({{ site.baseurl }}{% link content/settings.md %}#path-details-lesson-settings-and-visibility) | Lesson settings from `lessons-meta.json` | yes, one prompt | v1 |
+| [`push:lesson-order`]({{ site.baseurl }}{% link content/settings.md %}#lesson-order) | Lesson order from `lessons-meta.json` | yes, one prompt | v1 |
 | [`push:published-settings`]({{ site.baseurl }}{% link content/settings.md %}#path-details-lesson-settings-and-visibility) | `hidden` and strict enforcement from `published.json` | yes, one prompt | v1 |
 
 ## Preview (from a clone only)

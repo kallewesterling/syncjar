@@ -656,7 +656,8 @@ Left out on purpose:
   undo through the API.
 - **Slugs.** Writable, but a change breaks every link to the course or path.
 - **Lesson titles.** `push` already writes them.
-- **Lesson `order`.** Reordering is a different job from flipping a setting.
+- **Lesson `order`.** Reordering is a different job from flipping a setting,
+  so `push:lesson-order` does it (see "Course writes").
 - **Lesson `time_seconds`, `search_keywords`, `display_fullscreen`.** No
   lesson uses them.
 - **The uniform published-course settings** (`registration_required` and the
@@ -708,8 +709,11 @@ is deliberately no default domain.
 - **Two lessons in a course can't share an `order`.** A `PATCH` to a taken
   value is a 400, `{"order_id": ["Lesson already exists with order=30."]}`,
   and changes nothing. A swap goes through a free value: three PATCHes, all
-  200, and the read-back showed the swap. Phase 3 of the plan must order its
-  writes that way.
+  200, and the read-back showed the swap. `push:lesson-order` (Phase 3)
+  sequences its writes that way, through `#lib/push/lesson-order.mjs`. On
+  2026-12-03 it rotated three lessons of a throwaway course (four PATCHes,
+  one to a temporary order), then finished from a hand-made half-done state.
+  Each read-back showed only `order` moving, in every lesson of the course.
 - **Creating lessons moves the course's `modified_at`**, which no API content
   edit does (see "`modified_at` tracks dashboard edits"). After four lesson
   creates it read the time of the last one. Creating a content item did not

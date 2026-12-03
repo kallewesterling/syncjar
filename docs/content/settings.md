@@ -83,6 +83,40 @@ link for everyone else; without it, hiding only unlists.
 [`check:visibility`]({{ site.baseurl }}{% link checks/visibility.md %}) shows
 what the combination means for each group.
 
+## Lesson order
+
+`push:lesson-order` makes each course's lesson order in Skilljar match the
+`order` of each lesson in its `lessons-meta.json`. To reorder, edit those
+numbers and run it:
+
+```bash
+syncjar push:lesson-order --dry-run          # show each move and the writes it takes
+syncjar push:lesson-order                    # reorder, asking once
+syncjar push:lesson-order --course <dir-or-id>
+syncjar push:lesson-order --force            # without asking
+```
+
+- An order is a whole number above 0. Lessons are usually numbered 10, 20,
+  30, so one can move between two others without renumbering the rest.
+- Two lessons in a course can't share an order, counting lessons waiting
+  for [`push:create`]({{ site.baseurl }}{% link content/pushing.md %}#creating-courses-lessons-and-content-items-pushcreate).
+  A clash is refused before anything is written.
+- Skilljar refuses an order another lesson holds, so the writes are made in
+  an order where each goes to a free value. A swap or rotation first moves
+  one lesson to a temporary order above every other: swapping two lessons
+  takes three writes.
+- Learners see the new order at once, sections included: a lesson belongs
+  to the section above it. Whether learners' progress is affected has not
+  been tested.
+- Afterwards each course's lessons are read back, and the run fails if a
+  lesson isn't at its order or anything else about it changed.
+- If a write fails, the run stops, possibly with a lesson at a temporary
+  order. Run it again to finish: it plans from the orders Skilljar holds.
+- Lesson directories keep their names, number prefix included; only the
+  `order` field counts.
+- Without a terminal to answer the prompt, nothing is written unless you
+  pass `--force`.
+
 ## What isn't pushed, and why
 
 Some settings are left out on purpose:
@@ -94,7 +128,8 @@ Some settings are left out on purpose:
   dashboard.
 - **Slugs.** They're writable, but a change breaks every link to the course
   or path.
-- **Lesson order.** Reordering is a different job from flipping a setting.
+- **Lesson order, in `push:lesson-settings`.** Reordering is a different job
+  from flipping a setting, so it has [its own command](#lesson-order).
 - **Settings that are the same on every course**, such as
   `registration_required`.
   [`check:settings`]({{ site.baseurl }}{% link checks/settings.md %}) reports
