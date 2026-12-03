@@ -91,8 +91,8 @@ fails if any is missing or out of date.
 
 ## Learning paths: `pull:paths`
 
-A learning path is modelled much like a course, so `pull:paths` writes the
-same three kinds of file per path to `PATH_CONTENT_PATH` (default
+A learning path is modelled much like a course, so `pull:paths` writes
+these files per path to `PATH_CONTENT_PATH` (default
 `local-skilljar-paths/`):
 
 | File | Contents |
@@ -100,6 +100,7 @@ same three kinds of file per path to `PATH_CONTENT_PATH` (default
 | `details.json` | The path itself: title, descriptions, promo image, item count |
 | `path-items.json` | Its member courses |
 | `published.json` | Per-domain slug, published id and visibility flags |
+| `published-items.json` | Per-domain courses, in the order learners see them |
 
 ```bash
 syncjar pull:paths                         # every path
@@ -108,14 +109,36 @@ syncjar pull:paths --dry-run
 syncjar pull:paths --check                 # CI: non-zero if any file is stale
 ```
 
-`published.json` needs to know which domains to ask about, from
-`SKILLJAR_DOMAINS` or `--domain`. With neither, the other two files are still
-written, and the run says it skipped `published.json`.
+`published.json` and `published-items.json` need to know which domains to
+ask about, from `SKILLJAR_DOMAINS` or `--domain`. With neither, the other
+two files are still written, and the run says it skipped `published.json`.
 
-Two things to know before you build on these files:
+A path's courses are set per domain, on its published path, so
+`published-items.json` lists them per domain, sorted by `order`:
+
+```json
+{
+  "path_id": "<path id>",
+  "domains": {
+    "courses.example.com": [
+      { "id": "<item id>", "order": 10, "published_course_id": "<id>", "course_id": "<id>", "course_dir": "Container-basics" }
+    ]
+  }
+}
+```
+
+- `published_course_id` is the course's published id on that domain, which
+  is what the path points at. `course_id` is the course itself.
+- `course_dir` is the course's directory under `COURSE_CONTENT_PATH`, or
+  `null` when that isn't set or the course isn't in the tree.
+- The file has no timestamp, so a pull rewrites it only when something
+  changed.
+
+Three things to know before you build on these files:
 
 - **`path-items.json` is membership, not running order.** The API returns no
-  order field, and the order it does return isn't the display order.
+  order field, and the order it does return isn't the display order. Use
+  `published-items.json` for the order.
 - **A path id can belong to one domain or several**, depending on the
   organisation. `published.json` is keyed by domain either way. If your
   organisation has a separate path per domain, two path ids can share a slug.
