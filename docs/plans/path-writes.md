@@ -1,6 +1,8 @@
 # Plan: manage learning paths from local files
 
-Status: proposed, nothing built. Phase 0 is next.
+Status: proposed, nothing built. Writes use API v2 (decided 2026-12-03).
+Phase 0 is next, and needs a v2 client with `paths:write`; see "v2,
+decided".
 
 ## For the agent picking this up
 
@@ -64,15 +66,21 @@ published course's.
 v2's bulk writes report each row separately and can partly succeed, with a
 207. `enroll:add` already handles that shape.
 
-### v1 or v2
+### v2, decided
 
-Undecided; Phase 0 settles it. v1 works with the key every Syncjar user
-already has, and matches `push:create`. v2 can create a path without
-publishing it and reorders in one call, but needs a client with
-`paths:write`. Find out first what else that scope covers:
-`student-groups:write` turned out to cover creating and deleting groups,
-not only membership. The default is v1, unless Phase 0 shows that v1's
-reordering or create-by-publishing doesn't hold up.
+Path writes use v2 (decided 2026-12-03). It can create a path without
+publishing it, and reorders a path's items in one call, and a client can
+be issued for path work alone, as `group:add` does for groups. v1 stays
+for the throwaway courses Phase 0 needs, which `push:create` makes.
+
+The client needs `paths:read`, `paths:write`, `published-courses:read`,
+`courses:read` and `domains:read`, and nothing else. **`paths:write` is not
+items-only.** By the spec it also covers `PATCH /v2/paths/` and
+`PATCH /v2/published-paths/` (every path and published-path field), the
+hard bulk `DELETE /v2/paths/` and `DELETE /v2/published-paths/`, and
+writes to a published path's group visibility, category visibility,
+labels and tags. Say so when handing one out, as for
+`student-groups:write`.
 
 ## Phase 0: experiments, before any write code
 
@@ -83,19 +91,23 @@ on every domain, and every published course, before and after, and diff
 them. Record the results in `CLAUDE.md` under a new "Path writes" section,
 the way "Course writes" was done.
 
-1. **Reads.** Does `GET /domains/{d}/published-paths/{id}/path-items`
-   carry `order`, and the published course's id and course id? Is a path
-   item's id the same in that list as in `GET /paths/{id}/path-items`?
-2. **Create by publishing (v1).** `POST /domains/{d}/published-paths` with
-   `slug`, `hidden: true` and `path: { title }`. Does it create the path
-   too, and does `GET /paths` list it? Is a slug without a hyphen
-   accepted? Is a taken slug, or a second publish of the same path, a
-   400 that writes nothing?
-3. **Add.** `POST …/path-items` with gapped orders (10, 20, 30). Do they
+1. **Reads.** Does `GET /v2/published-paths/{id}/path-items/` carry an
+   order, and the published course's id, with or without an `include`? Are
+   v2's path, published-path and path-item ids the same as v1's, as
+   content ids are and student ids aren't? `pull:paths` reads v1, so
+   Phase 1 depends on the answer.
+2. **Create, then publish.** `POST /v2/paths/` with only a title: is the
+   path on no domain, and does v1's `GET /paths` list it? Then
+   `POST /v2/published-paths/` with a slug and `hidden: true` on the test
+   domain. Is a slug without a hyphen accepted? Is a taken slug, or a
+   second publish of the same path on a domain, a failed row that writes
+   nothing, and what does the 207 look like?
+3. **Add.** `POST …/path-items/` with gapped orders (10, 20, 30). Do they
    read back as sent? Can two items share an order, as lessons can't? Is a
-   published course from another domain refused?
-4. **Reorder.** `PATCH` one item's `order`. Does the item keep its id, and
-   do the others stay where they were? If orders must be unique, does
+   published course from another domain refused, row by row?
+4. **Reorder.** The bulk `PATCH …/path-items/`, first moving one item, then
+   swapping two in a single request. Do items keep their ids, and do the
+   others stay where they were? If a swap in one request is refused, does
    `push:lesson-order`'s sequencing (through a temporary value) work here?
 5. **Remove.** `DELETE` an item. Does the course stay published, and the
    path's other items stay put? What happens to the path's registration
@@ -104,12 +116,13 @@ the way "Course writes" was done.
    a course and reordering do to their path progress and to their
    enrollment in the course? This needs a person looking, as the quiz and
    header checks did.
-7. **Undo.** `DELETE` the published path, then `DELETE /paths/{id}`. Does
-   either leave anything readable, as a dashboard course delete leaves its
-   lessons? Is the slug free again? Does a republish bring back the same
-   published-path id, as it does for a course?
-8. **v2, if a client with `paths:write` exists.** Steps 2 to 4 through v2,
-   and what else the scope allows.
+7. **Undo.** `DELETE /v2/published-paths/{id}`, then `DELETE /v2/paths/{id}`.
+   Does either leave anything readable, as a dashboard course delete leaves
+   its lessons? Is the slug free again? Does a republish bring back the
+   same published-path id, as it does for a course?
+8. **Token and errors.** A client without `paths:write` should get a 403
+   on a write. Does a 207 row carry enough to tell which item failed and
+   why?
 9. **Cost** of a path with ten courses, with read-backs.
 
 Stop and rewrite this plan if step 1 fails. Without an order in a list
@@ -163,12 +176,12 @@ Make each published path's courses, and their order, match
 
 A path directory whose `details.json` has no `id` is a path to create,
 as for courses. It is published **hidden**, on a domain named with
-`--publish <domain> --slug <slug>`. There is no default domain. If Phase 0
-confirms v1 can only create by publishing, that is the one call, and a
-path is never created unpublished; with v2 it could be. Items in its
-`published-items.json` are added straight afterwards, through Phase 2's
-code, and a failure rolls back: the items, then the published path, then
-the path.
+`--publish <domain> --slug <slug>`. There is no default domain. Without
+`--publish` the path is created on no domain, which v2 allows. Items in its
+`published-items.json` need a published path, so they are added straight
+after the publish, through Phase 2's code. A failure rolls back: the
+items, then the published path, then the path, each deleted by the id this
+run created and no other, since v2's deletes are bulk and hard.
 
 Which command it belongs to, `push:create` or `push:paths`, is decided
 after Phase 2, by which reads it shares more with.
