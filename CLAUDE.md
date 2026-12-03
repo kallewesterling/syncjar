@@ -868,7 +868,22 @@ Not established: what removing a course from a path, or reordering one,
 does to a learner enrolled in the path (that needs a person looking); a
 path on more than one domain; and whether a course published on another
 domain can be added (not tried, since it would write a reference to a live
-course).
+course). `push:path-items` refuses one before writing.
+
+`push:path-items` (Phase 2) is built on this, in `#lib/push/path-items.mjs`.
+On 2026-12-03 it ran against a throwaway path and four throwaway courses,
+all hidden on the staging domain, through the client with the five scopes
+above. The same snapshot, through v2, was identical after:
+
+- Three adds in one POST, the courses named by course id, course directory
+  and published-course id. A swap, a third move and an add in one run: one
+  PATCH, then one POST. A removal, typed. Each read back clean.
+- **A PATCH row that lands has `status: succeeded`**, as a POST row does;
+  a DELETE row has `deleted`.
+- A `pull:paths` afterwards left the written-back `published-items.json`
+  byte for byte as it was.
+- Refused before writing, as planned: a move to the order of an item the
+  same run removes, and a removal with no terminal, `--force` or not.
 
 ## Quiz writes: what the API does, as opposed to what the spec says
 

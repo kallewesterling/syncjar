@@ -133,6 +133,9 @@ A path's courses are set per domain, on its published path, so
   `null` when that isn't set or the course isn't in the tree.
 - The file has no timestamp, so a pull rewrites it only when something
   changed.
+- [`push:path-items`]({{ site.baseurl }}{% link content/settings.md %}#path-items)
+  pushes edits to it back: new order numbers, entries added without an
+  `id`, and entries deleted.
 
 Three things to know before you build on these files:
 

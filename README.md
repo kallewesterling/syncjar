@@ -159,6 +159,7 @@ next `syncjar update` replaces. The preview commands (`serve`,
 | `npm run push:paths` | Push path titles, descriptions, header and item naming from each path's `details.json` |
 | `npm run push:lesson-settings` | Push lesson `optional`, description and tooltip from `lessons-meta.json` |
 | `npm run push:lesson-order` | Push each course's lesson order from `lessons-meta.json` |
+| `npm run push:path-items` | Push each published path's courses and their order from `published-items.json` (API v2; removals always need typed confirmation) |
 | `npm run push:published-settings` | Push per-domain `hidden` and group visibility from `published.json` |
 | `npm run check:settings` | Report courses and paths whose settings differ from the rest (read-only) |
 | `npm run check:drift -- [--since <date or ref>] [--course <query>] [--json]` | List lessons and courses edited in the Skilljar dashboard since the last pull; exits 2 if any were (read-only, API v2) |
@@ -703,6 +704,10 @@ changed fields, and a read-back that exits 1 if anything else moved.
   written.
 - Lesson order has its own command, `npm run push:lesson-order`, because
   two lessons can't share an order and its writes have to be sequenced.
+- A path's courses and their order have their own command too,
+  `npm run push:path-items`, from each path's `published-items.json`. It
+  uses API v2, and a run that removes a course from a path always asks for
+  the count to be typed.
 - **Hiding a path's last visible course closes registration on that path.**
   `push:published-settings` warns before the prompt when a run would do that.
 

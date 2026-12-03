@@ -36,6 +36,15 @@ and version scheme in `CLAUDE.md`.
   lesson to a temporary order for a swap or rotation. It refuses clashes
   before writing, asks once, and reads each course back. A run that stops
   partway is finished by running it again.
+- `push:path-items` makes each published path's courses, and their order,
+  match its `published-items.json`, through API v2. A changed `order` is a
+  move, an entry without an `id` a course to add, by published course,
+  course id or course directory, and a missing entry a course to remove.
+  Each path takes one request for its moves, so a swap needs no temporary
+  order, then one for its adds, whose ids are written back to the file, and
+  one for its removals. It refuses what Skilljar would before writing, asks
+  once, and reads every path back. Removals always need their count typed,
+  even with `--force`. It never unpublishes a path.
 
 ### Changed
 

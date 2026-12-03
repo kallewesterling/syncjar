@@ -67,6 +67,7 @@ import chalk from 'chalk';
 import { createSkilljarClient, failCleanly } from '#lib/skilljar/client.mjs';
 import { slugify, readCourseDirIndex, resolveCourseDirName } from '#lib/content/course-dirs.mjs';
 import { writeJsonAtomic, removeStrayTempFiles } from '#lib/content/atomic-write.mjs';
+import { publishedItemsFile } from '#lib/content/published-items.mjs';
 
 dotenv.config();
 
@@ -130,34 +131,7 @@ export function isOrphanedPublished(prev, configuredDomains) {
   return recorded.every(domain => asked.has(domain));
 }
 
-/**
- * published-items.json: each domain's items as its published path holds
- * them, in running order. Inputs:
- *
- *   pathId           the path's id
- *   itemsByDomain    { domain -> GET /domains/{d}/published-paths/{id}/path-items }
- *   courseDirById    Map course id -> course directory, or null without a
- *                    course tree to look in
- *
- * Each entry names the published course, which is what a path item points
- * at and what a write takes, and the course behind it for people reading the
- * file. No timestamp, so an unchanged path rewrites nothing.
- */
-export function publishedItemsFile(pathId, itemsByDomain, courseDirById) {
-  const domains = {};
-  for (const domain of Object.keys(itemsByDomain).sort()) {
-    domains[domain] = itemsByDomain[domain]
-      .map(item => ({
-        id: item.id,
-        order: item.order,
-        published_course_id: item.published_course?.id ?? null,
-        course_id: item.published_course?.course_id ?? null,
-        course_dir: courseDirById?.get(item.published_course?.course_id) ?? null
-      }))
-      .sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || String(a.id).localeCompare(String(b.id)));
-  }
-  return { path_id: pathId, domains };
-}
+export { publishedItemsFile };
 
 /** Deep-equality for the verbatim files, on the same "content only" basis. */
 export function sameJson(prev, next) {
