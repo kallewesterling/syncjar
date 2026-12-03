@@ -22,8 +22,14 @@ and version scheme in `CLAUDE.md`.
   before writing, asks once per course, reads each create back, records
   each id as it goes and renames the file to the name pull would give it.
   A new course or lesson that fails partway is deleted again, and a new
-  course's files are put back as they were. New courses are not published,
-  and creating one always asks, even with `--force`.
+  course's files are put back as they were. Creating a course always asks,
+  even with `--force`.
+- `push:create --course <dir> --publish <domain> --slug <slug>` publishes a
+  course, new or existing, hidden on the named domain, and records it in
+  `published.json`. There is no default domain. The domain, the slug's form
+  and whether it is free are checked before anything is written, the publish
+  is read back, and a row that isn't hidden with that slug is unpublished
+  again. Publishing always asks, even with `--force`.
 
 ### Changed
 

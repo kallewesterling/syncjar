@@ -183,7 +183,7 @@ next to a `lessons-meta.json` listing its lessons (`[]` for none yet):
   or in the dashboard.
 - Every lesson in a new course is a new lesson, as below.
 - The course is created **unpublished**, so learners can't see it on any
-  domain. Publish it in the dashboard when it's ready.
+  domain, unless you also [publish it](#publishing-a-course).
 - Name the directory as you like. Once the course exists, its id in
   `details.json` is what ties the directory to it, and pull keeps the name.
 
@@ -242,6 +242,7 @@ syncjar push:create --course <dir>           # one course
 syncjar push:create --force                  # lessons and items in existing courses without asking
 syncjar push:create --allow-duplicate        # allow a title or content that already exists
 syncjar push:create --allow-branch feat/x    # allow a content-repo branch other than dev and main
+syncjar push:create --course <dir> --publish <domain> --slug <slug>   # and publish it, hidden
 ```
 
 Everything is checked before anything is written, and one problem in any
@@ -253,9 +254,44 @@ case for titles. That is what a create run twice by mistake would look
 like, so `--allow-duplicate` is needed to go ahead.
 
 `--force` skips the prompt for lessons and items in existing courses.
-Creating a course always asks, even with `--force`. Without a terminal to
-answer the prompt, as in CI, nothing is created and the command exits 1:
-courses always, and lessons and items unless you pass `--force`.
+Creating or publishing a course always asks, even with `--force`. Without a
+terminal to answer the prompt, as in CI, nothing is created and the command
+exits 1: courses and publishes always, and lessons and items unless you
+pass `--force`.
+
+### Publishing a course
+
+Nothing is published unless you name a domain. `--publish` has no default,
+and it takes a slug and a single course:
+
+```bash
+syncjar push:create --course <dir> --publish courses.example.com --slug container-basics --dry-run
+syncjar push:create --course <dir> --publish courses.example.com --slug container-basics
+```
+
+- The course can be a new one, created in the same run, or one that exists
+  and isn't published on that domain yet.
+- It is published **hidden**: it has a URL, but isn't listed in the
+  catalog. Make it visible with
+  [`push:published-settings`]({{ site.baseurl }}{% link content/settings.md %}#path-details-lesson-settings-and-visibility)
+  or in the dashboard. Hidden only unlists it: by Skilljar's API
+  documentation, a direct link still works unless
+  `strict_enforce_group_visibility` is set.
+- The domain must be one of your Skilljar instance's. The slug must be
+  lowercase letters and digits, in at least two parts joined by hyphens
+  (`container-basics`, not `containers`), and no other course on the domain
+  may hold it. A course already published on the domain is refused. All of
+  this is checked before anything is created.
+- Publishing is the last step, after the course and its lessons exist. If
+  the published course doesn't read back hidden with that slug, it is
+  unpublished again at once. If the publish fails, the course stays
+  created, and the same command publishes it.
+- Afterwards the domain's slug, published-course id and visibility are
+  recorded in the course's `published.json`, as
+  [`pull:slugs`]({{ site.baseurl }}{% link content/pulling.md %}#slugs-pullslugs)
+  would write them. Other domains in the file are left alone.
+
+To publish on a second domain, run it again with that domain.
 
 ### What it writes back
 
