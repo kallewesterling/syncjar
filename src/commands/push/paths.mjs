@@ -18,7 +18,9 @@ import { readDirFiles, filterByDirOrId } from '#lib/content/read-dirs.mjs';
 import { planSettings, verifySettings } from '#lib/push/settings.mjs';
 import { PATH_SETTINGS, pathTargets } from '#lib/push/path-settings.mjs';
 import { guardBranch, runSettingsPush } from '#lib/push/settings-run.mjs';
-import { fail } from '#lib/ui.mjs';
+import { isNewCourse } from '#lib/push/create-plan.mjs';
+import { newPathNote } from '#lib/push/path-create.mjs';
+import { fail, muted } from '#lib/ui.mjs';
 
 dotenv.config();
 
@@ -35,7 +37,11 @@ const contentPath = process.env.PATH_CONTENT_PATH || path.join(workRoot, 'local-
 (async () => {
   if (!guardBranch({ argv, command: 'push:paths', dir: contentPath })) return;
 
-  const all = (await readDirFiles(contentPath, 'details.json')).map(({ dir, data }) => ({ dir, details: data }));
+  const all = [];
+  for (const { dir, data } of await readDirFiles(contentPath, 'details.json')) {
+    if (isNewCourse(data)) console.log(muted(newPathNote(dir)));
+    else all.push({ dir, details: data });
+  }
   const { kept: locals, unmatched } = filterByDirOrId(all, argv.path, e => e.details.id);
   if (unmatched.length) {
     console.error(fail(`No local path matches: ${unmatched.join(', ')}`));

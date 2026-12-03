@@ -87,7 +87,7 @@ Skilljar's API reference covers both, including how to get credentials:
 | `export:enrollments` | `enrollments:read`, `published-courses:read`, `courses:read`, `students:read`, `analytics:read`, plus `domains:read` with `--domain` |
 | `check:drift` | `audit:read`, `lessons:read`, `courses:read` |
 | `check:visibility` | `domains:read`, `student-groups:read`, `published-courses:read`, `paths:read` |
-| `push:path-items` | `paths:read`, `paths:write`, `published-courses:read`, `courses:read`, `domains:read` |
+| `push:create-path`, `push:path-items` | `paths:read`, `paths:write`, `published-courses:read`, `courses:read`, `domains:read` |
 
 **Neither:** `generate:courses`, `serve`, `check:links`,
 `export:plaintext`, and `export:users` and `export:metrics`, which read what
@@ -104,7 +104,9 @@ credentials can call the API directly. Say so when you hand one out.
 `paths:write` is broader than a path's courses, too. It also covers every
 field of a path and a published path, deleting paths, and a published
 path's visibility, labels and tags. Unpublishing a path deletes it.
-`push:path-items` adds, moves and removes items only.
+`push:path-items` adds, moves and removes items only, and
+`push:create-path` creates and publishes a path, deleting it again only if
+its own run fails.
 
 ### Checking a client: `whoami`
 

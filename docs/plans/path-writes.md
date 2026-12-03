@@ -6,8 +6,9 @@ in `CLAUDE.md` under "Path writes". Step 1 passed, so the plan stands, with
 the changes below marked *Phase 0*. The biggest: **unpublishing a path
 deletes the path**, so nothing here may unpublish one. Phase 1 is built:
 `pull:paths` writes `published-items.json`, with a top-level `path_id` as
-`published.json` has. Phase 2 is built: `push:path-items`. Phase 3
-(creating and publishing paths) is next.
+`published.json` has. Phase 2 is built: `push:path-items`. Phase 3 is
+built as its own v2 command, `push:create-path`, since `push:create` and
+`push:paths` are v1. What remains is Phase 0 step 6 (learners).
 
 ## For the agent picking this up
 

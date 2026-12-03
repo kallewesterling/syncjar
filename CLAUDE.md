@@ -734,11 +734,16 @@ is deliberately no default domain.
   - a second publish of the same course on the same domain: "This course is
     already published on this domain."
 - **`DELETE /domains/{d}/published-courses/{id}`** returned 204. The id then
-  read 404, the course had no row left in the domain's list (no
-  `…-unpublished-<unix time>` row, unlike the ones a dashboard delete leaves),
-  the course itself still read 200, and the slug was free at once: another
-  course published with it. The spec calls this unpublish irreversible; with
-  no learners enrolled, nothing here showed what it does to enrollments.
+  read 404, the course had no row left in v1's domain list, the course itself
+  still read 200, and the slug was free at once: another course published
+  with it. The spec calls this unpublish irreversible; with no learners
+  enrolled, nothing here showed what it does to enrollments.
+- **v2 still lists the row.** Found on 2026-12-03: every throwaway course
+  unpublished this way was still in `GET /v2/published-courses/`, `live:
+  false`, its slug renamed `…-unpublished-<unix time>`, the same shape the
+  dashboard's leftovers have, and stayed there after its course was
+  deleted. So a v2 snapshot taken across such a cleanup must leave those ids
+  out, and a lookup by course must prefer the `live` row.
 - **Publishing the same course again after an unpublish brings back the
   same published-course id.** Found on 2026-12-03 while testing
   `push:create --publish` on a throwaway course on the staging domain:
@@ -884,6 +889,22 @@ above. The same snapshot, through v2, was identical after:
   byte for byte as it was.
 - Refused before writing, as planned: a move to the order of an item the
   same run removes, and a removal with no terminal, `--force` or not.
+
+`push:create-path` (Phase 3) is its own v2 command, in
+`#lib/push/path-create.mjs`, because `push:create` and `push:paths` are
+v1 and its reads are `push:path-items`' (`#lib/push/path-catalog.mjs`).
+Tested on 2026-12-03 the same way, with three throwaway courses:
+
+- A path created, published hidden and given two courses in one run, each
+  step read back. `push:path-items` then found it in sync, `push:paths`
+  wrote the short description the create left out, and `pull:paths` left
+  its `published.json` and `published-items.json` unchanged.
+- A path created on no domain.
+- **A rollback**: one course was unpublished while the run waited at its
+  prompt. The items POST was a 207, that row `not_found` ("No published
+  course with this id in this organization", at `/data/1`). The run
+  deleted the path, which read 404, and restored `details.json`. The
+  snapshot, which did not leave that path's id out, was identical.
 
 ## Quiz writes: what the API does, as opposed to what the spec says
 

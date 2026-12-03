@@ -331,3 +331,50 @@ one, it records it and carries on.
 Everything `push:create` makes is created through the API, so
 [`check:drift`]({{ site.baseurl }}{% link checks/drift.md %}) doesn't
 report it.
+
+## Creating paths (`push:create-path`)
+
+`push:create-path` creates a learning path from a directory under
+`PATH_CONTENT_PATH` whose `details.json` has no `id`. It uses API v2, with
+the same client and scopes as
+[`push:path-items`]({{ site.baseurl }}{% link content/settings.md %}#path-items).
+It creates one path per run:
+
+```bash
+syncjar push:create-path --path <dir> --dry-run
+syncjar push:create-path --path <dir>                                        # on no domain
+syncjar push:create-path --path <dir> --publish courses.example.com --slug onboarding
+```
+
+- **Only the title is sent.** Once the path has an id,
+  [`push:paths`]({{ site.baseurl }}{% link content/settings.md %}#path-details-lesson-settings-and-visibility)
+  writes its descriptions, header and item names. The run says so when
+  `details.json` has any of them.
+- **Without `--publish`** the path is on no domain, and can have no courses
+  yet. This command doesn't publish an existing path; use the dashboard for
+  that.
+- **With `--publish <domain> --slug <slug>`** it's published **hidden** on
+  that domain, with no default domain. A path slug is lowercase letters and
+  digits, optionally joined by single hyphens: unlike a course's, `onboarding`
+  is fine. No other path on the domain may hold it.
+- **Its first courses** come from the directory's `published-items.json`,
+  in the format `pull:paths` writes, with every entry new (no `id`). Name each
+  course by `published_course_id`, `course_id` or `course_dir`; each must be
+  published on that domain. The file may list that domain only.
+
+Everything is checked before anything is written, and a run always asks,
+with no `--force`. Each step is read back. If any step fails, the run
+deletes the path it created, which takes its published path and courses
+with it, and puts `details.json` back as it was. A create that fails with a
+server error isn't retried. If a path with that title appeared anyway, the
+run names it rather than deleting it.
+
+Afterwards the path's id is in `details.json`, and with `--publish` its
+`published.json` and `published-items.json` are written as `pull:paths`
+would write them. Make it visible with
+[`push:published-settings`]({{ site.baseurl }}{% link content/settings.md %}#path-details-lesson-settings-and-visibility).
+Until it has a course that isn't hidden, its registration is closed.
+
+{: .warning }
+Never take a path out of sight by unpublishing it: in Skilljar, unpublishing
+a path deletes the path. Hide it instead.

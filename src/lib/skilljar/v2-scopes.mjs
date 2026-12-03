@@ -39,6 +39,7 @@ export const V2_COMMAND_SCOPES = {
   'enroll:add': { scopes: ['courses:read', 'published-courses:read', 'domains:read', 'students:read', 'enrollments:read', 'enrollments:write'] },
   'enroll:remove': { scopes: ['courses:read', 'published-courses:read', 'domains:read', 'students:read', 'enrollments:read', 'enrollments:write'] },
   'check:visibility': { scopes: ['domains:read', 'student-groups:read', 'published-courses:read', 'paths:read'] },
+  'push:create-path': { scopes: ['paths:read', 'paths:write', 'published-courses:read', 'courses:read', 'domains:read'] },
   'push:path-items': { scopes: ['paths:read', 'paths:write', 'published-courses:read', 'courses:read', 'domains:read'] }
 };
 
