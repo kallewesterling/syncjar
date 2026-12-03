@@ -4,7 +4,9 @@ Status: writes use API v2 (decided 2026-12-03). Phase 0 ran on
 2026-12-03, every step but 6 (learners), which needs a person; results are
 in `CLAUDE.md` under "Path writes". Step 1 passed, so the plan stands, with
 the changes below marked *Phase 0*. The biggest: **unpublishing a path
-deletes the path**, so nothing here may unpublish one. Phase 1 is next.
+deletes the path**, so nothing here may unpublish one. Phase 1 is built:
+`pull:paths` writes `published-items.json`, with a top-level `path_id` as
+`published.json` has. Phase 2 (`push:path-items`) is next.
 
 ## For the agent picking this up
 
@@ -142,9 +144,12 @@ v2, so pull stays on v1 and the v1 key. For example
 
 ```json
 {
-  "courses.example.com": [
-    { "id": "<path item id>", "order": 10, "published_course_id": "<id>", "course_id": "<id>", "course_dir": "Container-basics" }
-  ]
+  "path_id": "<path id>",
+  "domains": {
+    "courses.example.com": [
+      { "id": "<path item id>", "order": 10, "published_course_id": "<id>", "course_id": "<id>", "course_dir": "Container-basics" }
+    ]
+  }
 }
 ```
 

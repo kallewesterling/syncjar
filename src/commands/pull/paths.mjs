@@ -9,6 +9,13 @@
  *   GET /paths                          -> <dir>/details.json      (verbatim)
  *   GET /paths/{id}/path-items          -> <dir>/path-items.json   (verbatim)
  *   GET /domains/{domain}/published-paths -> <dir>/published.json
+ *   GET /domains/{domain}/published-paths/{id}/path-items
+ *                                       -> <dir>/published-items.json
+ *
+ * published-items.json is each domain's items in running order: they carry
+ * `order` and the published course they point at, which is what a path
+ * shows learners and what a write to it takes (CLAUDE.md, "Path writes").
+ * Item ids are the same there as in path-items.json, and in v2.
  *
  * Two things about Skilljar's path model differ from its course model, and
  * both are load-bearing here:
@@ -29,7 +36,7 @@
  *
  * `path-items` has no order field, and the API does not return items in
  * display order. path-items.json preserves API order and nothing more — do
- * not read it as a sequence.
+ * not read it as a sequence; published-items.json is the sequence.
  *
  * Env (.env):
  *   SKILLJAR_API_KEY    required (used by skilljar-client.mjs)
@@ -37,7 +44,10 @@
  *                       ./local-skilljar-paths in this repo
  *   SKILLJAR_DOMAINS    optional, comma-separated. Without it (or --domain)
  *                       the run still writes details.json/path-items.json and
- *                       skips published.json, since slugs are per-domain.
+ *                       skips published.json and published-items.json, since
+ *                       both are per-domain.
+ *   COURSE_CONTENT_PATH optional; names each item's course directory in
+ *                       published-items.json (`course_dir`, else null)
  *
  * Usage:
  *   npm run pull:paths
@@ -120,6 +130,35 @@ export function isOrphanedPublished(prev, configuredDomains) {
   return recorded.every(domain => asked.has(domain));
 }
 
+/**
+ * published-items.json: each domain's items as its published path holds
+ * them, in running order. Inputs:
+ *
+ *   pathId           the path's id
+ *   itemsByDomain    { domain -> GET /domains/{d}/published-paths/{id}/path-items }
+ *   courseDirById    Map course id -> course directory, or null without a
+ *                    course tree to look in
+ *
+ * Each entry names the published course, which is what a path item points
+ * at and what a write takes, and the course behind it for people reading the
+ * file. No timestamp, so an unchanged path rewrites nothing.
+ */
+export function publishedItemsFile(pathId, itemsByDomain, courseDirById) {
+  const domains = {};
+  for (const domain of Object.keys(itemsByDomain).sort()) {
+    domains[domain] = itemsByDomain[domain]
+      .map(item => ({
+        id: item.id,
+        order: item.order,
+        published_course_id: item.published_course?.id ?? null,
+        course_id: item.published_course?.course_id ?? null,
+        course_dir: courseDirById?.get(item.published_course?.course_id) ?? null
+      }))
+      .sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || String(a.id).localeCompare(String(b.id)));
+  }
+  return { path_id: pathId, domains };
+}
+
 /** Deep-equality for the verbatim files, on the same "content only" basis. */
 export function sameJson(prev, next) {
   if (prev === null || prev === undefined) return false;
@@ -172,6 +211,13 @@ async function main() {
     console.log(chalk.yellow('No Skilljar domains configured — skipping published.json.'));
     console.log(chalk.gray('  Set SKILLJAR_DOMAINS in .env (comma-separated), or pass --domain,'));
     console.log(chalk.gray('  to record each path\'s per-domain slug.'));
+  }
+
+  // A published path's items name courses; the course tree, if there is one,
+  // says which directory each lives in.
+  let courseDirById = null;
+  if (process.env.COURSE_CONTENT_PATH) {
+    courseDirById = (await readCourseDirIndex(process.env.COURSE_CONTENT_PATH)).byId;
   }
 
   // path id -> { domain -> { slug, published_path_id, hidden, strict_enforce_group_visibility } }
@@ -246,6 +292,15 @@ async function main() {
         generated_at: new Date().toISOString(),
         domains: domainMap
       }, samePublished]);
+      const itemsByDomain = {};
+      for (const [domain, entry] of Object.entries(domainMap)) {
+        try {
+          itemsByDomain[domain] = await fetchAll(client, `/domains/${domain}/published-paths/${entry.published_path_id}/path-items`);
+        } catch (err) {
+          failCleanly(err, `Could not list the items of path ${p.id} (${p.title || '?'}) on ${domain}.`);
+        }
+      }
+      files.push(['published-items.json', publishedItemsFile(p.id, itemsByDomain, courseDirById), sameJson]);
     } else if (domains.length) {
       // Nothing published on the domains this run asked about, but an earlier
       // run may have left a published.json saying otherwise. Report it rather
@@ -259,6 +314,15 @@ async function main() {
         if (argv.check) {
           stale++;
           console.log(chalk.red(`STALE ${dirName}/published.json — no longer published`));
+        }
+      }
+      const itemsTarget = path.join(dir, 'published-items.json');
+      const prevItems = (await fs.pathExists(itemsTarget)) ? await fs.readJson(itemsTarget) : null;
+      if (prevItems && isOrphanedPublished(prevItems, domains)) {
+        if (!orphanedPublished.includes(dirName)) orphanedPublished.push(dirName);
+        if (argv.check) {
+          stale++;
+          console.log(chalk.red(`STALE ${dirName}/published-items.json — no longer published`));
         }
       }
     }

@@ -6,8 +6,41 @@ import {
   publishedEntry,
   samePublished,
   sameJson,
-  isOrphanedPublished
+  isOrphanedPublished,
+  publishedItemsFile
 } from '../src/commands/pull/paths.mjs';
+
+const item = (id, order, pc, course) => ({ id, order, published_course: { id: pc, course_id: course, slug: `${course}-slug` } });
+
+test('publishedItemsFile lists each domain\'s items in running order', () => {
+  const file = publishedItemsFile('p1', {
+    'example.skilljar.com': [item('i3', 30, 'pc3', 'c3'), item('i1', 10, 'pc1', 'c1')],
+    'courses.example.com': [item('i9', 20, 'pc9', 'c9'), item('i8', 10, 'pc8', 'c8')]
+  }, new Map([['c1', 'Course-one'], ['c8', 'Course-eight']]));
+  assert.deepEqual(Object.keys(file.domains), ['courses.example.com', 'example.skilljar.com']);
+  assert.equal(file.path_id, 'p1');
+  assert.deepEqual(file.domains['example.skilljar.com'], [
+    { id: 'i1', order: 10, published_course_id: 'pc1', course_id: 'c1', course_dir: 'Course-one' },
+    { id: 'i3', order: 30, published_course_id: 'pc3', course_id: 'c3', course_dir: null }
+  ]);
+  assert.deepEqual(file.domains['courses.example.com'].map(i => i.id), ['i8', 'i9']);
+});
+
+test('publishedItemsFile has no timestamp, so the same input gives the same file', () => {
+  const input = { 'courses.example.com': [item('i1', 10, 'pc1', 'c1')] };
+  assert.ok(sameJson(publishedItemsFile('p1', input, null), publishedItemsFile('p1', input, null)));
+  assert.equal(publishedItemsFile('p1', input, null).domains['courses.example.com'][0].course_dir, null);
+});
+
+test('publishedItemsFile: a path with no items on a domain records an empty list', () => {
+  assert.deepEqual(publishedItemsFile('p1', { 'courses.example.com': [] }, null), { path_id: 'p1', domains: { 'courses.example.com': [] } });
+});
+
+test('a published-items.json left from an earlier run is an orphan on the same terms as published.json', () => {
+  const prev = { path_id: 'p1', domains: { 'courses.example.com': [] } };
+  assert.equal(isOrphanedPublished(prev, ['courses.example.com']), true);
+  assert.equal(isOrphanedPublished(prev, ['example.skilljar.com']), false);
+});
 
 // Importing the script must not require an API key or hit the network: main()
 // is only invoked when the file is run directly. If this import ever starts

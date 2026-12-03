@@ -46,6 +46,7 @@ It's your local **Skilljar workspace**: Write content, test changes, see diffs, 
 │   └── <path-title>/
 │       ├── details.json             # The learning path itself
 │       ├── path-items.json          # Its member courses
+│       ├── published-items.json     # Per-domain courses, in running order
 │       └── published.json           # Per-domain slugs
 │
 ├── local-skilljar-quizzes/
@@ -577,13 +578,14 @@ allow.
 ## 🧭 Learning Paths
 
 Skilljar models a learning path much like a course, so `npm run pull:paths`
-mirrors the same three objects per path into `local-skilljar-paths/<path>/`:
+mirrors these files per path into `local-skilljar-paths/<path>/`:
 
 | File | Source | Contents |
 |---|---|---|
 | `details.json` | `GET /paths` | The path itself, verbatim: title, descriptions, promo image, item count |
 | `path-items.json` | `GET /paths/{id}/path-items` | Its member courses, verbatim |
 | `published.json` | `GET /domains/{domain}/published-paths` | Per-domain slug, publish id, and hidden flag |
+| `published-items.json` | `GET /domains/{domain}/published-paths/{id}/path-items` | Per-domain courses in running order, with each course's directory |
 
 Directory naming follows the same id-not-title rule as courses, for the same
 reason — see the section above.
@@ -611,7 +613,8 @@ Two caveats worth knowing before you build anything on the output:
 
 - **`path-items.json` is membership, not a running order.** The API returns no
   order field, and the order it does return is not display order. The file
-  preserves API order and claims nothing more.
+  preserves API order and claims nothing more. `published-items.json` has
+  the running order, per domain.
 - **A path id belongs to one domain on some instances and several on others.**
   `published.json` is keyed by domain either way, so it represents both without
   assuming. If your instance has separate path objects per domain, note that

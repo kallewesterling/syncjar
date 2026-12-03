@@ -39,6 +39,11 @@ and version scheme in `CLAUDE.md`.
 
 ### Changed
 
+- `pull:paths` also writes `published-items.json` for each published path:
+  its courses on each domain, in the order learners see them, with each
+  course's published id, id and directory. `path-items.json` has no order.
+  The first pull after upgrading adds one file per published path, and
+  costs one more request per published path per domain.
 - `pull` keeps lessons and content items that are waiting for
   `push:create`. `push`, `push:lesson-settings` and `push:course-settings`
   skip them, and course directories with no id, with a note saying they
