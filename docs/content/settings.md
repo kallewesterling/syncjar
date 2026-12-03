@@ -169,12 +169,30 @@ taken anything away. Until then a removed course still holds its order, so
 a move or add to that order is refused: use another order, or remove the
 course in one run and reuse its order in the next.
 
+What learners enrolled in the path see, tested with one learner on one theme:
+
+- **A reorder** changes only the order the path shows. Learners keep their
+  progress in every course, and the path's progress stays the same. The
+  path's "Resume" goes on taking them to the course they were last in, not
+  to the new first course.
+- **A removal** leaves the learner's enrollment and progress in that course
+  as they were: it's still on their dashboard, and its lessons still open.
+  But the path's progress is recounted without it: it counts the completed
+  courses out of the courses the path holds now.
+- **Adding the course back** brings the path's progress back, and gives the
+  item the id it had before.
+
 {: .warning }
-What removing a course from a path does to learners already enrolled in the
-path has not been tested. So a run that removes anything asks you to type
-`remove <count>`, even with `--force`, and without a terminal it writes
-nothing. A run that would leave a path with no visible course on a domain
-warns first, because that closes the path's registration there.
+Because a removal recounts every enrolled learner's path progress, it can
+complete the path for a learner who finished every other course. Whether
+that sends a completion notice or issues a certificate is untested. So a run
+that removes anything asks you to type `remove <count>`, even with
+`--force`, and without a terminal it writes nothing. A run that would leave a
+path with no visible course on a domain warns first, because that closes the
+path's registration there.
+
+A hidden course stays off the path's page too, for signed-out visitors,
+even though it's still in the path.
 
 Afterwards each published path is read back, and the run fails if an item
 isn't where the file says or anything else about it changed. If a write

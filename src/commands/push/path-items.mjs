@@ -10,8 +10,9 @@
  * file as soon as their POST lands. Each path is read back, and the run
  * fails on an item that isn't where the file says or any that moved.
  *
- * Removing a course from a path may cost learners something (untested), so
- * removals need their count typed at a terminal, even with --force.
+ * Removing a course from a path recounts every enrolled learner's path
+ * progress, and can complete the path for some (CLAUDE.md, "Path writes"),
+ * so removals need their count typed at a terminal, even with --force.
  *
  * It never unpublishes a path: that deletes the path (CLAUDE.md, "Path
  * writes"). It stops at the first failed write; the plan is made from what
@@ -220,7 +221,8 @@ async function askTyped(question) {
       process.exitCode = 1;
       return;
     }
-    console.log(warn('What removing a course from a path does to learners enrolled in the path has not been tested.'));
+    console.log(warn('Learners keep their progress in a removed course, but every enrolled learner\'s path progress is recounted without it. ' +
+      'A learner who finished every other course may count as having completed the path; whether that sends a notice or a certificate is untested.'));
     const expected = `remove ${removals}`;
     const answer = await askTyped(`Type "${expected}" to make every change above: `);
     if (String(answer).trim() !== expected) {
