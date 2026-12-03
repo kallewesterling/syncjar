@@ -682,7 +682,9 @@ against two throwaway courses, published only hidden and only on the staging
 domain, and deleted afterwards. Every course, every course's lessons and
 every published-course row on both domains were snapshotted before and diffed
 after; none moved, `modified_at` included. `push:create` is built on it
-(Phase 1): courses, and lessons and items in new and existing courses.
+(Phase 1): courses, and lessons and items in new and existing courses. Its
+`--publish` (Phase 2) publishes one course hidden on a named domain; there
+is deliberately no default domain.
 
 - **`POST /courses` with only `title`, `short_description` and
   `enforce_sequential_navigation`** returned 201. A separate read matched the
@@ -733,6 +735,12 @@ after; none moved, `modified_at` included. `push:create` is built on it
   the course itself still read 200, and the slug was free at once: another
   course published with it. The spec calls this unpublish irreversible; with
   no learners enrolled, nothing here showed what it does to enrollments.
+- **Publishing the same course again after an unpublish brings back the
+  same published-course id.** Found on 2026-12-03 while testing
+  `push:create --publish` on a throwaway course on the staging domain:
+  publish, `DELETE`, publish again with the same slug, and the second 201
+  had the first row's id. So the delete is not a clean removal of the row,
+  whatever the list shows. Whether enrollments come back with it is untested.
 - **Cost:** a ten-lesson course with one HTML item per lesson, each lesson
  and item read back, was 40 requests in 8 seconds.
 

@@ -30,6 +30,7 @@ import chalk from 'chalk';
 import { createSkilljarClient, failCleanly } from '#lib/skilljar/client.mjs';
 import { readCourseDirIndex } from '#lib/content/course-dirs.mjs';
 import { writeJsonAtomic, removeStrayTempFiles } from '#lib/content/atomic-write.mjs';
+import { publishedEntry } from '#lib/content/published.mjs';
 
 dotenv.config();
 
@@ -106,12 +107,7 @@ async function fetchPublished(domain) {
       const cid = pc.course?.id;
       if (!cid) continue;
       titles[cid] = pc.course?.title || titles[cid];
-      (collected[cid] ??= {})[domain] = {
-        slug: pc.slug,
-        published_course_id: pc.id,
-        hidden: pc.hidden ?? false,
-        strict_enforce_group_visibility: pc.strict_enforce_group_visibility ?? false
-      };
+      (collected[cid] ??= {})[domain] = publishedEntry(pc);
     }
   }
 

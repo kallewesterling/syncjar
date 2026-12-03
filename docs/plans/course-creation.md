@@ -3,8 +3,10 @@
 Status: Phase 0 done on 2026-11-30, and all seven experiments ran. Steps 3
 and 4 passed, so the plan stands. The results are in `CLAUDE.md` under
 "Course writes". Phase 1 is built: `push:create` creates courses, and
-lessons and content items in new and existing courses. Phase 2
-(publishing) is next.
+lessons and content items in new and existing courses. Phase 2 is built:
+`push:create --publish <domain> --slug <slug>` publishes a course hidden,
+with no default domain, and writes `published.json` itself. Phase 3
+(reordering lessons) is next.
 
 ## For the agent picking this up
 

@@ -15,8 +15,14 @@
  * stops, so `push` can correct the content.
  *
  * A new course is all or nothing: if any of it fails, every lesson the run
- * made in it is deleted, then the course, and both files are put back. It is
- * never published, and creating one always asks, even with --force.
+ * made in it is deleted, then the course, and both files are put back.
+ * Creating one always asks, even with --force.
+ *
+ * Nothing is published unless --publish names a domain; there is no default.
+ * The course is published hidden, as the last step, and read back; a row
+ * that isn't hidden with the slug sent is unpublished again at once. A failed
+ * publish leaves the course created, since a rerun with --publish can
+ * publish it then. Publishing always asks, even with --force.
  *
  * Behaviour this relies on was established in Phase 0; see CLAUDE.md,
  * "Course writes".
@@ -39,6 +45,8 @@ import {
   findCreates, hasCreates, planCreates, createRequestCount, verifyLesson, verifyItem, findLandedLesson, findLandedItem,
   isNewCourse, planNewCourse, duplicateNewTitles, verifyCourse, findLandedCourse
 } from '#lib/push/create-plan.mjs';
+import { publishOptionProblems, planPublish, findLandedPublished, verifyPublished } from '#lib/push/create-publish.mjs';
+import { publishedEntry, withPublishedDomain } from '#lib/content/published.mjs';
 import { readFiles, renameToPulledName } from '#lib/push/create-files.mjs';
 import { ok, warn, fail, skip, change, muted, heading } from '#lib/ui.mjs';
 
@@ -47,7 +55,9 @@ dotenv.config();
 const argv = yargs(hideBin(process.argv))
   .option('course', { type: 'string', description: 'Only this course directory' })
   .option('dry-run', { type: 'boolean', default: false, description: 'Check and show what would be created; write nothing' })
-  .option('force', { type: 'boolean', default: false, description: 'Create lessons and items in existing courses without asking. Creating a course always asks' })
+  .option('force', { type: 'boolean', default: false, description: 'Create lessons and items in existing courses without asking. Creating or publishing a course always asks' })
+  .option('publish', { type: 'string', description: 'Publish the --course course, hidden, on this domain. Needs --slug' })
+  .option('slug', { type: 'string', description: 'The course\'s URL slug on the --publish domain' })
   .option('allow-duplicate', { type: 'boolean', default: false, description: 'Create even where a course or lesson with the same title, or an item with the same content, already exists' })
   .option('allow-branch', { type: 'array', string: true, default: [], description: 'Also allow creating from this content branch' })
   .strict()
@@ -115,6 +125,24 @@ async function listCourses(client) {
 // ---------------------------------------------------------------------------
 
 class Stop extends Error {}
+
+async function listDomainNames(client) {
+  const names = [];
+  for (let page = 1; ; page++) {
+    const { data } = await call(() => client.get('/domains', { params: { page, page_size: 100 } }));
+    names.push(...(data.results || []).map(d => d.name));
+    if (!data.next) return names;
+  }
+}
+
+async function listPublished(client, domain) {
+  const all = [];
+  for (let page = 1; ; page++) {
+    const { data } = await call(() => client.get(`/domains/${domain}/published-courses`, { params: { page, page_size: 100 } }));
+    all.push(...(data.results || []));
+    if (!data.next) return all;
+  }
+}
 
 async function listLessons(client, courseId) {
   const all = [];
@@ -335,12 +363,75 @@ async function applyItemStep(client, course, step) {
   console.log(ok(`Created content item ${created.id} in "${lesson.title}" from ${item.file}`));
 }
 
+// Last, once the course and everything in it exists. A row this run made that
+// can't be confirmed hidden with the slug sent is unpublished again: it was
+// made seconds ago, so no learner is enrolled through it.
+async function applyPublish(client, course, { domain, body }) {
+  body.course.id = course.details.id;
+  const what = `publishing on ${domain}`;
+  const retry = `The course exists; to publish it, rerun push:create --course ${course.folder} --publish ${domain} --slug ${body.slug}`;
+  let publishedId;
+  let returned = true;
+  try {
+    ({ data: { id: publishedId } } = await call(() => client.post(`/domains/${domain}/published-courses`, body, NO_SERVER_RETRY)));
+  } catch (err) {
+    returned = false;
+    publishedId = await landedAfterError(err, what, () => listPublished(client, domain), rows => findLandedPublished(rows, body.course.id));
+    if (!publishedId) {
+      console.error(fail(`${what}: ${describe(err)}`));
+      console.error(muted(`  ${retry}`));
+      throw new Stop();
+    }
+  }
+
+  let back;
+  let problems;
+  try {
+    ({ data: back } = await call(() => client.get(`/domains/${domain}/published-courses/${publishedId}`)));
+    problems = verifyPublished(body, back);
+  } catch (err) {
+    problems = [`it could not be read back (${describe(err)})`];
+  }
+  if (problems.length) {
+    console.error(fail(`${what}: published as ${publishedId}, but ${problems.join('; ')}`));
+    // A row found only by looking may be someone else's publish, made since
+    // the plan was read, and unpublishing that would cost its enrollments.
+    if (!returned) {
+      console.error(chalk.red('  this row was found after the create failed, so it is left alone. Check it in the dashboard'));
+      throw new Stop();
+    }
+    try {
+      await call(() => client.delete(`/domains/${domain}/published-courses/${publishedId}`));
+      console.error(chalk.yellow(`  unpublished it again. ${retry}`));
+    } catch (err) {
+      console.error(chalk.red(`  could not unpublish it (${describe(err)}). It may be in the catalog: unpublish it in the dashboard now`));
+    }
+    throw new Stop();
+  }
+
+  const target = path.join(course.dir, 'published.json');
+  let prev = null;
+  try {
+    prev = await fs.readJson(target);
+  } catch {}
+  await writeJsonAtomic(target, withPublishedDomain(prev, course.details.id, domain, publishedEntry(back)));
+  console.log(ok(`Published hidden on ${domain} as "${back.slug}"${back.course_url ? ` — ${back.course_url}` : ''}`));
+}
+
 // ---------------------------------------------------------------------------
 // MAIN
 // ---------------------------------------------------------------------------
 
 (async () => {
   if (!guardBranch({ argv, command: 'push:create', dir: coursesDir })) return;
+
+  const optionProblems = publishOptionProblems({ publish: argv.publish, slug: argv.slug, courseOption: argv.course });
+  if (optionProblems.length) {
+    for (const p of optionProblems) console.error(fail(p));
+    process.exitCode = 1;
+    return;
+  }
+  const publishing = argv.publish !== undefined;
 
   const folders = argv.course ? [argv.course] : await listCourseDirs(coursesDir);
   const locals = (await Promise.all(folders.map(readLocalCourse))).filter(Boolean);
@@ -360,7 +451,7 @@ async function applyItemStep(client, course, step) {
     }
   }
 
-  if (candidates.length === 0 && newCourses.length === 0) {
+  if (candidates.length === 0 && newCourses.length === 0 && !publishing) {
     console.log(ok('Nothing to create.'));
     return;
   }
@@ -436,6 +527,33 @@ async function applyItemStep(client, course, step) {
     if (body) plans.push({ course, isNew: true, steps: [{ kind: 'course', body }, ...plan.steps] });
   }
 
+  if (publishing) {
+    const course = locals[0];
+    const courseId = isNewCourse(course.details) ? null : course.details.id;
+    if (courseId && !upstreamCourseIds.has(courseId)) {
+      if (!candidates.includes(course)) problems.push(`${course.folder}: course ${courseId} is not in Skilljar; pull to reconcile`);
+    } else {
+      const domain = argv.publish.trim();
+      let domainNames;
+      let publishedRows = [];
+      try {
+        domainNames = await listDomainNames(client);
+        if (domainNames.includes(domain)) publishedRows = await listPublished(client, domain);
+      } catch (err) {
+        failCleanly(err, `Could not read the domains, or what is published on ${domain}.`);
+      }
+      const { body, problems: publishProblems } = planPublish({
+        courseDir: course.folder, courseId, domain, slug: argv.slug.trim(), domainNames, publishedRows
+      });
+      problems.push(...publishProblems);
+      if (body) {
+        let plan = plans.find(p => p.course === course);
+        if (!plan) plans.push(plan = { course, steps: [] });
+        plan.publish = { domain, body };
+      }
+    }
+  }
+
   if (problems.length) {
     console.error(chalk.red(`\n${problems.length} problem(s). Nothing was created:`));
     for (const p of problems) console.error(fail(p));
@@ -443,12 +561,14 @@ async function applyItemStep(client, course, step) {
     return;
   }
 
-  console.log(heading('\nTo create:'));
-  for (const { course, steps } of plans) {
-    console.log(change(`${course.details.title} ${muted(`(${course.folder}) — ${createRequestCount(steps)} requests`)}`));
+  console.log(heading(publishing ? '\nTo create and publish:' : '\nTo create:'));
+  for (const { course, steps, publish } of plans) {
+    const count = createRequestCount(steps) + (publish ? 2 : 0);
+    console.log(change(`${course.details.title} ${muted(`(${course.folder}) — ${count} requests`)}`));
     for (const s of steps) {
       if (s.kind === 'course') {
-        console.log(`    new course ${muted(`— not published on any domain; sequential navigation ${s.body.enforce_sequential_navigation ? 'on' : 'off'}`)}`);
+        const where = publish ? `published only on ${publish.domain}` : 'not published on any domain';
+        console.log(`    new course ${muted(`— ${where}; sequential navigation ${s.body.enforce_sequential_navigation ? 'on' : 'off'}`)}`);
       } else if (s.kind === 'lesson') {
         console.log(`    lesson "${s.body.title}" ${muted(`— ${s.body.type}, order ${s.body.order}, ${s.items.length} item(s)`)}`);
         for (const i of s.items) console.log(muted(`      item "${i.body.header}" from ${i.file}`));
@@ -456,6 +576,7 @@ async function applyItemStep(client, course, step) {
         console.log(`    item "${s.body.header}" in "${s.lesson.title}" ${muted(`from ${s.file}`)}`);
       }
     }
+    if (publish) console.log(`    publish on ${publish.domain} as "${publish.body.slug}" ${muted('— hidden; change that with push:published-settings')}`);
   }
   console.log();
 
@@ -467,21 +588,29 @@ async function applyItemStep(client, course, step) {
   let failed = 0;
   let unconfirmed = 0;
   let unconfirmedNew = 0;
-  let createdCourses = 0;
-  for (const { course, isNew, steps } of plans) {
+  let unpublishedCourses = 0;
+  for (const { course, isNew, steps, publish } of plans) {
     const lessons = steps.filter(s => s.kind === 'lesson').length;
     const items = steps.reduce((n, s) => n + (s.kind === 'lesson' ? s.items.length : s.kind === 'item' ? 1 : 0), 0);
-    const message = isNew
-      ? `Create the course "${course.details.title}", with ${lessons} lesson(s) and ${items} content item(s)? It won't be published on any domain.`
-      : `Create ${lessons} lesson(s) and ${items} content item(s) in "${course.details.title}"? A content item can only be removed by deleting its lesson.`;
-    // --force never covers creating a course (docs/plans/course-creation.md).
-    if ((isNew || !argv.force) && !(await confirm(message))) {
+    const andPublish = publish ? ` and publish it on ${publish.domain} as "${publish.body.slug}", hidden` : '';
+    let message;
+    if (isNew) {
+      message = `Create the course "${course.details.title}", with ${lessons} lesson(s) and ${items} content item(s)${andPublish}?`;
+      if (!publish) message += ' It won\'t be published on any domain.';
+    } else if (steps.length) {
+      message = `Create ${lessons} lesson(s) and ${items} content item(s) in "${course.details.title}"${andPublish}? A content item can only be removed by deleting its lesson.`;
+    } else {
+      message = `Publish "${course.details.title}" on ${publish.domain} as "${publish.body.slug}", hidden?`;
+    }
+    // --force never covers creating or publishing a course
+    // (docs/plans/course-creation.md).
+    if ((isNew || publish || !argv.force) && !(await confirm(message))) {
       console.log(skip(`Skipped ${course.folder}`));
       // Refused rather than declined: nothing could be asked, so the creates
       // are still pending, and a script calling this has to be able to tell.
       if (!process.stdin.isTTY) {
         unconfirmed++;
-        if (isNew) unconfirmedNew++;
+        if (isNew || publish) unconfirmedNew++;
       }
       continue;
     }
@@ -489,13 +618,14 @@ async function applyItemStep(client, course, step) {
     try {
       if (isNew) {
         await applyCourseStep(client, course, steps, upstreamCourseIds);
-        createdCourses++;
+        if (!publish) unpublishedCourses++;
       } else {
         for (const step of steps) {
           if (step.kind === 'lesson') await applyLessonStep(client, course, step);
           else await applyItemStep(client, course, step);
         }
       }
+      if (publish) await applyPublish(client, course, publish);
     } catch (err) {
       if (!(err instanceof Stop)) throw err;
       failed++;
@@ -511,12 +641,13 @@ async function applyItemStep(client, course, step) {
   }
   if (unconfirmed) {
     const hint = unconfirmedNew === unconfirmed
-      ? 'Creating a course always asks, even with --force, so run it in a terminal.'
-      : 'Rerun with --force to create lessons and items without asking; creating a course always asks.';
-    console.error(chalk.red(`${unconfirmed} course(s) not created: there was no terminal to confirm in. ${hint}`));
+      ? 'Creating or publishing a course always asks, even with --force, so run it in a terminal.'
+      : 'Rerun with --force to create lessons and items without asking; creating or publishing a course always asks.';
+    console.error(chalk.red(`${unconfirmed} course(s) skipped: there was no terminal to confirm in. ${hint}`));
     process.exitCode = 1;
     return;
   }
-  if (plans.length) console.log(ok(chalk.bold('Created and verified. Run pull to fill in the rest of each new record.')));
-  if (createdCourses) console.log(muted(`${createdCourses} new course(s) aren't published on any domain yet. Publish them in the dashboard.`));
+  if (plans.some(p => p.steps.length)) console.log(ok(chalk.bold('Created and verified. Run pull to fill in the rest of each new record.')));
+  else if (plans.length) console.log(ok(chalk.bold('Published and verified.')));
+  if (unpublishedCourses) console.log(muted(`${unpublishedCourses} new course(s) aren't published on any domain yet. Publish one with push:create --course <dir> --publish <domain> --slug <slug>, or in the dashboard.`));
 })().catch(err => failCleanly(err, 'push:create failed.'));
