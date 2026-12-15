@@ -103,6 +103,32 @@ throwaway objects in late 2026. Skilljar may change any of it.
 - **A path's id and its published path's id are different**, although on some
   paths they happen to be equal, which hides the difference.
 
+## What v2 doesn't cover yet
+
+Compared against the v2 specification on 2026-12-15. These are why Syncjar's
+content commands still use the v1 key, and they have been raised with
+Skilljar.
+
+- **Course fields:** v2's course record has no `labels`, and neither has the
+  course-time display settings (`display_course_and_lesson_time`,
+  `display_manual_course_time`, `course_and_lesson_time_format`). It can't
+  read them or write them.
+- **Lesson fields:** v2's lesson record has no `optional`, `tooltip_html`,
+  `time_seconds` or `search_keywords`.
+- **Content items:** there is no content-item endpoint. A lesson read carries
+  its items, which the specification doesn't mention, and a lesson `PATCH`
+  takes a `content_items` array. Whether that replaces every item, quizzes
+  included, is untested.
+- **Published courses:** no `registration_required`, and registration is
+  reported as a setting (`registration_status`) where v1 reports the outcome
+  (`offer.registration_open`). The two disagree on a path with no visible
+  course.
+- **Path items:** v2 lists the courses of a *published* path only. A path on
+  no domain has no item list in v2; v1's `GET /paths/{id}/path-items` has
+  one.
+- **Groups and progress:** a group's members can't be listed (see below), and
+  there is no per-student course progress.
+
 ## Groups (v2)
 
 - **Members can't be listed.** There's no GET on a group's student
