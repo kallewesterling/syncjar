@@ -328,6 +328,29 @@ Untested, and skipped by the commands: expired enrollments, deactivated
 accounts, students who are not members of the course's domain, and emails
 with no account (a POST might create one).
 
+**Why `pull` and `pull:paths` stay on v1.** Checked against the v2 spec on
+2026-12-15, while weighing a move off the v1 key; raised with Skilljar. Pull
+writes v1 records largely as they come, and other commands read them back:
+
+- `details.json` holds a course's `labels` and course-time display flags,
+  which `push:course-settings` pushes. v2's course record has neither.
+- `lessons-meta.json` holds each lesson's `optional`, `tooltip_html`,
+  `time_seconds` and `search_keywords`; `push:lesson-settings` pushes the
+  first two. v2's lesson record has none of them.
+- `path-items.json` is `GET /v1/paths/{id}/path-items`, which lists a path's
+  courses whether or not it is published. v2 has items only under
+  `/published-paths/{id}/path-items/`, so an unpublished path has none.
+- Content costs one request per lesson in either version, so v2 saves no
+  requests.
+
+So a v2 pull would drop fields, or would still need the key for courses,
+which defeats the point. `push:paths`, `push:published-settings`,
+`pull:slugs` and `export:students` have v2 equivalents for everything they
+touch and can move, except that `push:published-settings`' warning reads
+v1's `offer.registration_open`, which v2 reports differently. The two pushes
+need the throwaway-object test first.
+`docs/api-notes.md` ("What v2 doesn't cover yet") lists the gaps publicly.
+
 ## lessons-meta.json: `content_items` means files
 
 Every entry in a lesson's `content_items` names an HTML file, and every
