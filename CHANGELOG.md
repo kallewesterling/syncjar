@@ -14,6 +14,8 @@ and version scheme in `CLAUDE.md`.
 
 ## [Unreleased]
 
+## [2.4.0] - 2026-12-15
+
 ### Added
 
 - `push:create` creates new courses, lessons and HTML content items from
