@@ -4,9 +4,9 @@
  * Skilljar exposes each of these three collections two ways: one resource per
  * GET, or the whole collection in one paginated GET. The per-resource form
  * reads naturally in a loop and is how `push` was first written, but it costs
- * a round trip per object — 1,537 of them across 66 courses, 649 lessons and
- * 822 content items, about ten minutes of pure waiting. The list form answers
- * the same questions in 716 requests, and there is no case in this repo where
+ * a round trip per object, about ten minutes of pure waiting on a catalog of
+ * a few dozen courses. The list form answers the same questions in under half
+ * the requests, and there is no case in this repo where
  * a caller wants a single object it could not get from a list it already has.
  *
  * Two things that look like further savings and are not:

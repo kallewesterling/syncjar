@@ -34,10 +34,14 @@ function retryDelayMs(response, attempt) {
   return expo + jitter;
 }
 
-function shouldRetry(error) {
+// A request can opt out of 5xx retries with `retryServerErrors: false` in its
+// config: a create that fails with a 500 may still have landed, and retrying
+// it would make a second copy. A 429 is always retried, since a throttled
+// request was not processed.
+export function shouldRetry(error) {
   const status = error.response?.status;
-  // 429 = throttled; 5xx = transient server error worth retrying.
-  return status === 429 || (status >= 500 && status < 600);
+  if (status === 429) return true;
+  return status >= 500 && status < 600 && error.config?.retryServerErrors !== false;
 }
 
 /**

@@ -18,7 +18,7 @@ import {
   fetchQuestionBanks,
   fetchQuizQuestionBanks
 } from '#lib/skilljar/fetch.mjs';
-import { splitContentItems, buildLessonEntry } from '#lib/content/lesson-meta.mjs';
+import { splitContentItems, buildLessonEntry, pendingCreates, contentFileName } from '#lib/content/lesson-meta.mjs';
 import { writeFileAtomic, writeJsonAtomic, removeStrayTempFiles } from '#lib/content/atomic-write.mjs';
 import { resolveContentWrite } from '#lib/content/empty-content.mjs';
 import {
@@ -150,13 +150,17 @@ async function syncCourse(course, dirName, table) {
   const lessonsDir = path.join(exportDir, 'lessons');
   table.setStarted(dirName);
 
-  const [lessons, lessonIndex] = await Promise.all([
+  const [lessons, lessonIndex, previousMeta] = await Promise.all([
     fetchLessons(client, course.id),
     // Read before lessons-meta.json gets overwritten below, so an id that
     // already has a slug keeps it regardless of what the title says now.
     readLessonDirIndex(exportDir),
+    fs.readJson(path.join(exportDir, 'lessons-meta.json')).catch(() => null),
     writeJsonAtomic(path.join(exportDir, 'details.json'), course)
   ]);
+  // Lessons and items written for push:create exist only here, so they are
+  // carried over rather than dropped with everything Skilljar doesn't list.
+  const pending = pendingCreates(previousMeta);
 
   const lessonMetaList = await mapWithConcurrency(lessons, LESSON_CONCURRENCY, async (lesson) => {
     const lessonSlug = resolveLessonDirName(lessonIndex, lesson);
@@ -171,8 +175,7 @@ async function syncCourse(course, dirName, table) {
 
     const contentItemsMeta = await Promise.all(
       htmlItems.map(async (item) => {
-        const prefix = slugify(item.header) || 'content';
-        const filename = `${prefix}-${item.id}.html`;
+        const filename = contentFileName(item.header, item.id);
         const relPath = path.join('lessons', lessonSlug, filename);
         const target = path.join(exportDir, relPath);
         const decision = await resolveContentWrite({
@@ -197,11 +200,14 @@ async function syncCourse(course, dirName, table) {
         .sort();
     } catch { /* folder missing */ }
 
-    const diskOnlyMeta = diskFiles.map((f, idx) => ({
-      id: null,
-      file: path.join('lessons', lessonSlug, f),
-      order: (contentItemsMeta.length + idx + 1) * 10
-    }));
+    const diskOnlyMeta = diskFiles.map((f, idx) => {
+      const file = path.join('lessons', lessonSlug, f);
+      const kept = pending.itemsByFile.get(file);
+      const order = (contentItemsMeta.length + idx + 1) * 10;
+      return kept
+        ? { id: null, file, order: kept.order ?? order, header: kept.header }
+        : { id: null, file, order };
+    });
 
     return buildLessonEntry({
       lesson,
@@ -210,6 +216,8 @@ async function syncCourse(course, dirName, table) {
       nonHtmlItems
     });
   });
+
+  lessonMetaList.push(...pending.lessons);
 
   await writeJsonAtomic(path.join(exportDir, 'lessons-meta.json'), lessonMetaList);
   lessonsByCourseDir.set(dirName, lessonMetaList);

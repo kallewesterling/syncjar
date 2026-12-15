@@ -26,11 +26,15 @@ pull and push:
 | What | Pulled by | Pushed by |
 |---|---|---|
 | Course and lesson titles, content items | `pull` | `push` |
+| New courses, lessons and content items | — | `push:create` |
 | Quizzes | `pull` | `push:quizzes` |
 | Learning paths | `pull:paths` | `push:paths` |
 | Per-domain slugs and visibility | `pull:slugs`, `pull:paths` | `push:published-settings` |
 | Course settings | `pull` | `push:course-settings` |
 | Lesson settings | `pull` | `push:lesson-settings` |
+| Lesson order | `pull` | `push:lesson-order` |
+| A path's courses and their order | `pull:paths` | `push:path-items` |
+| New paths | — | `push:create-path` |
 
 Keep the content directory in its own git repository. Git history is what
 shows you what changed in Skilljar between two pulls, and the branch it's on

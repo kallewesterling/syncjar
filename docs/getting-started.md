@@ -145,7 +145,7 @@ file per content item:
 ├── lessons-meta.json
 └── lessons/
     └── <lesson>/
-        └── content-<content_item_id>.html
+        └── <header>-<content_item_id>.html
 ```
 
 Quizzes and learning paths have their own pulls and directories; see

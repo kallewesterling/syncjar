@@ -25,6 +25,7 @@ import { createSkilljarClient, failCleanly } from '#lib/skilljar/client.mjs';
 import { fetchCourses, fetchLabels } from '#lib/skilljar/fetch.mjs';
 import { listCourseDirs } from '#lib/content/course-dirs.mjs';
 import { planCourseSettings, patchBodies, verifyCourseSettings } from '#lib/push/course-settings.mjs';
+import { isNewCourse, newCourseNote } from '#lib/push/create-plan.mjs';
 import { DEFAULT_ALLOWED_BRANCHES, getCurrentBranch, isBranchAllowed } from '#lib/branch-guard.mjs';
 import { ok, warn, fail, skip, change, muted, heading } from '#lib/ui.mjs';
 
@@ -48,6 +49,10 @@ async function readLocals() {
     if (!(await fs.pathExists(detailsPath))) continue;
     const details = await fs.readJson(detailsPath);
     if (wanted.size && !wanted.has(courseDir) && !wanted.has(details.id)) continue;
+    if (isNewCourse(details)) {
+      console.log(muted(newCourseNote(courseDir)));
+      continue;
+    }
     locals.push({ courseDir, details });
   }
   return locals;

@@ -1,6 +1,10 @@
 # syncjar — working notes
 
-Local-first tooling for Chainguard's Skilljar instance (Chainguard Courses).
+Local-first tooling for a Skilljar instance.
+
+Like the docs site, this file is public. Findings below were made against a
+real catalog, but are written without its name, hostnames, course titles or
+sizes; "every course" means every course in the catalog it was run against.
 
 ## Branches and versions
 
@@ -10,8 +14,8 @@ the change is a hotfix.
 
 `dev` is the default on purpose. A new PR — and any bot that opens one —
 targets the default branch, so making it `dev` means nothing arrives on
-`main` un-integrated. `chainguard-dev/courses` has the opposite arrangement
-and documents the cost: `main` is default there, so Dependabot, the weekly
+`main` un-integrated. A content repository that uses Syncjar had the
+opposite arrangement, and shows the cost: `main` is default there, so Dependabot, the weekly
 link check and the nightly Skilljar sync all open against `main`, those are
 the merges that go un-back-merged, and `dev` silently falls behind while git
 reports nothing wrong.
@@ -137,7 +141,7 @@ So when adding a call:
 
 ## API paths: no `/v1` prefix
 
-`skilljar-client.mjs` sets `baseURL` to `https://api.skilljar.com/v1`. Paths passed
+`src/lib/skilljar/client.mjs` sets `baseURL` to `https://api.skilljar.com/v1`. Paths passed
 to the client must therefore be **relative to that**:
 
 - ✅ `client.get('/groups/{id}/users')`
@@ -181,9 +185,8 @@ Observed on 2026-10-30:
   `/groups/{id}/relationships/students/`, only POST and DELETE, which take
   student ids, not emails. Hence the per-email `GET /students/?filter[email]=`.
 - **Content ids are shared with v1; student ids are not.** Checked against
-  the whole local course tree: all 74 courses, 698 lessons and their
-  content items, 136 quizzes, and one quiz's questions and answers have the
-  same id in both. Five of five students had a different v2 id from their v1
+  the whole local course tree: every course, lesson, content item and
+  quiz, and one quiz's questions and answers, have the same id in both. Five of five students had a different v2 id from their v1
   user id. Never pass a v1 user id to a v2 call; look the student up by
   email.
 - **A group's `rule_email_domains` is written whole.** `PATCH /groups/`
@@ -214,13 +217,13 @@ Reads, observed on 2026-10-30 with an all-`:read` client:
   every item with `id`, `type`, `header` and, for HTML, the full
   `content_html`. The list `GET /lessons/` has `content_html: null` for
   every `MODULAR` lesson, as v1's does, so content still costs one request
-  per lesson, but one per lesson rather than v1's one per item. All 698
-  lessons read in 47s at concurrency 6, and every HTML item matched v1's
-  byte for byte.
+  per lesson, but one per lesson rather than v1's one per item. Every
+  lesson, several hundred, read in under a minute at concurrency 6, and
+  every HTML item matched v1's byte for byte.
 - **Analytics `filter[domains]` takes domain names, not ids.** A domain id
   returns zeros rather than an error, so `export:analytics` checks names
   against `GET /domains/` first. Per-domain enrollments summed exactly to
-  the unfiltered figure across all 74 courses. `rating_count` was 0 on every
+  the unfiltered figure for every course. `rating_count` was 0 on every
   course: the dashboard's lesson rating blocks are not these ratings.
 
 Enrollments, observed on 2026-11-06 with the same all-`:read` client, for
@@ -240,10 +243,10 @@ Enrollments, observed on 2026-11-06 with the same all-`:read` client, for
 - **There is no filter by email domain.** `filter[student.email]` is a
   whole address (the spec says case-insensitive), so a partner report
   filters the included emails locally.
-- **The rows reconcile exactly with analytics.** A full sweep, 11,608
-  enrollments in 95s at 100 a page, matched
+- **The rows reconcile exactly with analytics.** A full sweep of every
+  enrollment, about 120 a second at 100 a page, matched
   `GET /v2/analytics/courses/{id}` on enrollments, completions and
-  certificates for all 74 courses, with the list's default of active and
+  certificates for every course, with the list's default of active and
   inactive enrollments alike. Every enrollment's published course was in
   the published-course list.
 
@@ -260,9 +263,9 @@ Visibility, observed on 2026-11-06 with an all-`:read` client, for
   is not visible to", so it decides whether a direct link still works.
   Without it, hiding only unlists. None of this has been tested by signing
   in as a member and a non-member; it is the spec's wording.
-- **`visible_on_catalog` is not the inverse of `is_hidden`.** 106 of 132
-  published courses are neither hidden nor `visible_on_catalog`, and one is
-  both. What it tracks is unknown, so nothing relies on it.
+- **`visible_on_catalog` is not the inverse of `is_hidden`.** About four in
+  five published courses are neither hidden nor `visible_on_catalog`, and
+  one is both. What it tracks is unknown, so nothing relies on it.
 - **Overrides name published-course ids**, so they are per domain. Path
   items name published-course ids too, not course ids.
 - **A deleted course can leave its published-course rows behind.**
@@ -292,8 +295,8 @@ one real account (the maintainer's) in a throwaway group:
 `enroll:add` and `enroll:remove` were tested on 2026-11-06 and 2026-11-09
 with the maintainer's own account on "Claude test course", published only on
 the staging domain, through a client holding exactly their six scopes. A
-snapshot of the account before and after (student record, all 90 other
-enrollments, both domain memberships) diffed clean:
+snapshot of the account before and after (student record, every other
+enrollment, both domain memberships) diffed clean:
 
 - **An add** returned 200 and an active enrollment with `channel: api`,
   `source: assigned`, no expiry. The learner saw the course on their
@@ -306,7 +309,7 @@ enrollments, both domain memberships) diffed clean:
   dashboard shows the course as "Inactive" and a direct lesson link no longer
   opens. Analytics still counts the enrollment and its completion.
 - **Every published course has `unique_progress_per_enrollment: true`** (and
-  `allow_self_service_reenroll: false`), all 132 of them. So a POST for a
+  `allow_self_service_reenroll: false`), without exception. So a POST for a
   student whose enrollment is deactivated is a re-enroll as Skilljar means
   it: a **new** enrollment with its own id, today's `enrolled_at` and no
   progress, beside the old one, which stays inactive with its progress. The
@@ -417,7 +420,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
 **And build the Skilljar client lazily, not at module scope.**
 `createSkilljarClient()` throws when `SKILLJAR_API_KEY` is unset, so an eager
 one makes the module unimportable on any machine without a `.env` — which
-is every CI runner. `sync-users.mjs` did exactly that, and the whole suite
+is every CI runner. `src/commands/sync/users.mjs` did exactly that, and the whole suite
 passed locally and failed on its first CI run.
 `test/import-without-credentials.test.mjs` now imports every module under
 `src/lib/`, plus the two importable commands, in a child process with the key
@@ -437,14 +440,14 @@ spawn `security` for commands that need no credentials.
 
 Skilljar exposes courses, lessons and content items both per-object and as
 paginated lists. The per-object form reads naturally in a loop, and `push` was
-written that way: 1,537 round trips at ~380ms, about ten minutes to check 66
-courses. `src/lib/skilljar/fetch.mjs` holds the list reads both sync scripts
+written that way: one round trip per course, lesson and item at ~380ms,
+about ten minutes to check a catalog of a few dozen courses. `src/lib/skilljar/fetch.mjs` holds the list reads both sync scripts
 use — prefer them, and do not add a `GET /courses/{id}` or `GET /lessons/{id}`
 to a loop.
 
 Two dead ends recorded there so they aren't rediscovered: `GET /lessons`
-carries a `content_html` field that is empty for `MODULAR` lessons (all of
-ours), so content costs one request per lesson no matter what; and lessons and
+carries a `content_html` field that is empty for `MODULAR` lessons (every
+one seen so far), so content costs one request per lesson no matter what; and lessons and
 content items carry no timestamps at all, so `modified_at` on a course is the
 only freshness signal the API offers.
 
@@ -463,7 +466,7 @@ directory, flushes it, and renames it over the target. Temp files are named
 `.<name>.syncjar-<12 hex>.tmp`, so they are dotfiles that no `.html`/`.json`
 reader matches. Each pull removes any left by a killed run before it starts.
 `writeJsonAtomic` output is byte-identical to `outputJson(…, { spaces: 2 })`,
-so switching caused no churn. A pull into a copy of the courses repo diffed
+so switching caused no churn. A pull into a copy of a content repository diffed
 clean. When adding a pull-side write, use these helpers rather than fs-extra.
 
 As a second guard, `src/lib/content/empty-content.mjs` stops pull replacing a
@@ -478,7 +481,7 @@ no field, pull keeps the file, warns, and exits 1.
 
 ## `modified_at` tracks dashboard edits, not API edits — keep it non-load-bearing
 
-`push` skips courses recorded as in sync (`push-state.mjs`), keyed on a local
+`push` skips courses recorded as in sync (`src/lib/push/state.mjs`), keyed on a local
 content hash *and* the course's upstream `modified_at`. It is tempting to lean
 harder on that timestamp — to skip on it alone, or to use it to decide what to
 pull. Don't: it misses every edit made through the API.
@@ -500,6 +503,9 @@ did not list the lesson. The content was then restored byte for byte. v2
 content items carry no timestamp of their own. So v2's lesson timestamps,
 new as they are, cannot drive an incremental pull either: a `push` from
 another checkout is invisible to them.
+
+Creating lessons through the API is the exception found so far: it moves the
+course's `modified_at` (see "Course writes"). Content edits still move nothing.
 
 So the timestamp catches dashboard edits and misses API edits, and the audit
 log (below) has the same blind spot. A `push` from another checkout, or any
@@ -523,11 +529,11 @@ and shapes only:
 - **`channel` is null on every event before July 2025** and `"dashboard"`
  after; every null-channel event still has a user id. Never filter on
  `channel`: it drops a year of history. `client.name`, `request_id` and
- `endpoint` were null on all 5,544 events read, consistent with API writes
+ `endpoint` were null on every event read, several thousand, consistent with API writes
  not being logged.
 - **Target types contain spaces** (`dashboard user`, `lesson progress`,
  `api v2 client`), and `section` is its own type. A section target id is a
- lesson id: 28 of 30 section updates matched a `SECTION` lesson in
+ lesson id: nearly every section update sampled matched a `SECTION` lesson in
  `lessons-meta.json`. So drift reads `lesson`, `section` and `course`.
 - **Lesson fields seen:** `HTML`, `VIDEO`, `QUIZ`, `title`,
  `description_html`, `is_optional`, `downloadable_content`. Actions beyond
@@ -535,19 +541,19 @@ and shapes only:
  a field, e.g. `add description_html`), `upload`, and on courses `publish`
  and `clone`.
 - **A course deleted in the dashboard keeps its lessons readable**, as found
- on 2026-09-29, and the log shows it: of 20 deleted courses with events
- since 2025-01, 5 had lessons that `GET /v2/lessons/{id}` still returns with their
+ on 2026-09-29, and the log shows it: about a quarter of the deleted
+ courses with events since 2025-01 had lessons that `GET /v2/lessons/{id}` still returns with their
  `course_id`. So a lesson that reads back is not proof its course exists;
  `check:drift` reads the course too.
 - **A pull is identified by its commit subject**, since the nightly bot also
  authors link-fix commits. The newest commit of any kind is the wrong start:
  a local commit made after a dashboard edit would hide it. Subject matching
- errs the safe way. `84b2791c` ("content: attach videos…", 2026-10-28)
- recorded 22 dashboard video attachments by hand, so they still report as
- drift from the sync before it.
+ errs the safe way. A hand-made commit in one content repository recorded
+ a batch of dashboard video attachments, and they still report as drift
+ from the sync before it.
 - A full read since 2025-01-01 is 8 windows × 3 types plus one GET per
- lesson or course missing from the tree: 2,794 events, 15 to 85 seconds
- across two runs.
+ lesson or course missing from the tree: a few thousand events, 15 to 85
+ seconds across two runs.
 
 ## Settings writes
 
@@ -636,7 +642,7 @@ What writes these, and from where:
 | `push:published-settings` | `hidden`, `strict_enforce_group_visibility` | each course's and path's `published.json`, per domain |
 
 All four share `src/lib/push/settings.mjs` (planning and read-back) and
-`settings-run.mjs` (branch guard, one prompt, stop at the first failed write).
+`src/lib/push/settings-run.mjs` (branch guard, one prompt, stop at the first failed write).
 Each reads every written record back and fails on a value that did not land
 or any other field that moved. `push:course-settings` allows `course_time` to
 move when a display flag was written, and `push:published-settings` ignores
@@ -650,7 +656,8 @@ Left out on purpose:
   undo through the API.
 - **Slugs.** Writable, but a change breaks every link to the course or path.
 - **Lesson titles.** `push` already writes them.
-- **Lesson `order`.** Reordering is a different job from flipping a setting.
+- **Lesson `order`.** Reordering is a different job from flipping a setting,
+  so `push:lesson-order` does it (see "Course writes").
 - **Lesson `time_seconds`, `search_keywords`, `display_fullscreen`.** No
   lesson uses them.
 - **The uniform published-course settings** (`registration_required` and the
@@ -668,6 +675,270 @@ once.
 than hardcoding one organisation's values: when one value covers at least 90%
 of records (`--threshold`), every record with another value is listed. Truly
 split settings such as `hidden` are reported as varying.
+
+## Course writes: creating courses, lessons and content items
+
+Phase 0 of `docs/plans/course-creation.md`, run on 2026-11-30 with the v1 key
+against two throwaway courses, published only hidden and only on the staging
+domain, and deleted afterwards. Every course, every course's lessons and
+every published-course row on both domains were snapshotted before and diffed
+after; none moved, `modified_at` included. `push:create` is built on it
+(Phase 1): courses, and lessons and items in new and existing courses. Its
+`--publish` (Phase 2) publishes one course hidden on a named domain; there
+is deliberately no default domain.
+
+- **`POST /courses` with only `title`, `short_description` and
+  `enforce_sequential_navigation`** returned 201. A separate read matched the
+  response field for field. The course appears in `GET /courses` at once and
+  has no published-course row on any domain until one is made.
+- **`POST /lessons`** with `course_id`, `type`, `order` and `title` returned
+  201 for `MODULAR` and `SECTION`. Gapped orders (10, 20, 30, 40) read back as
+  sent.
+- **`POST /lessons/{id}/content-items`** with `type: HTML`, `header`, `order`
+  and `content_html` returned 201. The body read back identical, `<pre>`
+  whitespace and tabs included, except that a trailing newline was trimmed
+  (strings are trimmed; see "Settings writes"). Both the per-item GET and the
+  list with `include_content` returned it.
+- **`header` can't be blanked later either**: a `PATCH` with `header: ''` is
+  a 400, "This field may not be blank.", as on create.
+- **`DELETE /lessons/{id}` takes its content items with it.** It returned
+  204. Then the lesson, its item list and the item all read 404, and the
+  lesson left `GET /lessons?course_id=`. Unlike a course delete, it leaves
+  nothing readable behind. So a failed create can be rolled back by deleting
+  its lessons, and then the course.
+- **Two lessons in a course can't share an `order`.** A `PATCH` to a taken
+  value is a 400, `{"order_id": ["Lesson already exists with order=30."]}`,
+  and changes nothing. A swap goes through a free value: three PATCHes, all
+  200, and the read-back showed the swap. `push:lesson-order` (Phase 3)
+  sequences its writes that way, through `#lib/push/lesson-order.mjs`. On
+  2026-12-03 it rotated three lessons of a throwaway course (four PATCHes,
+  one to a temporary order), then finished from a hand-made half-done state.
+  Each read-back showed only `order` moving, in every lesson of the course.
+- **Creating lessons moves the course's `modified_at`**, which no API content
+  edit does (see "`modified_at` tracks dashboard edits"). After four lesson
+  creates it read the time of the last one. Creating a content item did not
+  move it. Deleting the newest lesson moved it *back*, to about the time of
+  the lesson created before it, which is consistent with the course's
+  `modified_at` being the latest of its own and its lessons' times. That is a
+  reading of two data points, not an established rule.
+- **`POST /domains/{d}/published-courses`** with `course: { id }`, `slug` and
+  `hidden: true` returned 201: `hidden` true, `registration_required` true,
+  `offer.registration_open` true, `unique_progress_per_enrollment` true,
+  `allow_self_service_reenroll` false, `course_url` built from the slug. The
+  record has no `live` field.
+- **Publishing refuses**, each as a 400 that writes nothing:
+  - a slug without a hyphen: "A minimum of two strings separated by a dash is
+    required", as the spec's pattern says;
+  - a slug another published course on the domain holds: "A published course
+    with this slug already exists.";
+  - a second publish of the same course on the same domain: "This course is
+    already published on this domain."
+- **`DELETE /domains/{d}/published-courses/{id}`** returned 204. The id then
+  read 404, the course had no row left in v1's domain list, the course itself
+  still read 200, and the slug was free at once: another course published
+  with it. The spec calls this unpublish irreversible; with no learners
+  enrolled, nothing here showed what it does to enrollments.
+- **v2 still lists the row.** Found on 2026-12-03: every throwaway course
+  unpublished this way was still in `GET /v2/published-courses/`, `live:
+  false`, its slug renamed `…-unpublished-<unix time>`, the same shape the
+  dashboard's leftovers have, and stayed there after its course was
+  deleted. So a v2 snapshot taken across such a cleanup must leave those ids
+  out, and a lookup by course must prefer the `live` row.
+- **Publishing the same course again after an unpublish brings back the
+  same published-course id.** Found on 2026-12-03 while testing
+  `push:create --publish` on a throwaway course on the staging domain:
+  publish, `DELETE`, publish again with the same slug, and the second 201
+  had the first row's id. So the delete is not a clean removal of the row,
+  whatever the list shows. Whether enrollments come back with it is untested.
+- **Cost:** a ten-lesson course with one HTML item per lesson, each lesson
+ and item read back, was 40 requests in 8 seconds.
+
+Found the same day while testing `push:create`, on another throwaway course,
+with the same before-and-after snapshot diffing clean:
+
+- **A lesson title and an item header can be up to 500 characters.** At 501
+ a title is a 400 ("no more than 500 characters"), but a **header is a
+ 500**, an HTML error page, which the client used to retry six times.
+ The limit counts characters, not bytes: 500 `é` were accepted.
+ `create-plan.mjs` checks both before writing.
+- **A course's `title` and `short_description` are capped at 500 too**,
+ found on 2026-12-01 the same way. At 501 either is a 500, not a 400, and
+ the course list afterwards held no course from the failed creates.
+- **A new course's rollback leaves nothing**: `push:create` failed on the
+ third lesson of a new course, deleted its lessons and then the course, and
+ the course read 404, `GET /lessons?course_id=` listed none, and no course
+ with that title was left in the catalog.
+- **That 500 left nothing behind**: the lesson's item list had no new item.
+- **A content item on a `SECTION` lesson is a 400**,
+ `{"lesson_id": ["Lesson must be type=MODULAR"]}`.
+- **A failed create is not proof that nothing was created.** Three
+ `POST /lessons` in a row each returned a 400, "Lesson already exists with
+ order=…", for an order no lesson had, and each had created the lesson at
+ that order. The client printed no retry, so each was one request from here.
+ Rerunning the same sequence at fresh orders returned 201 every time, and
+ it has not recurred. So `push:create` doesn't retry its creates on a 5xx
+ (`retryServerErrors: false`, honoured by `attachRetries`), and after any
+ failed create it looks for a lesson at that order with that title, or an
+ item with that order and header, and records it if one is there.
+
+**Learners see a content item's `header`.** Checked on 2026-12-01 by the
+maintainer, signed in as a learner on a throwaway hidden course on the
+staging domain: each HTML item's header was a heading above its content,
+and was listed in the lesson's "On this page" navigation. That is one
+theme; another may show it differently.
+
+Not established, because each needs a person looking or a learner enrolled:
+whether a hidden course stays off the catalog for a signed-out visitor (the
+staging domain has no `/catalog` page); whether the dashboard shows the new
+lesson order; and whether progress survives a reorder or an unpublish.
+
+## Path writes
+
+Phase 0 of `docs/plans/path-writes.md`, run on 2026-12-03 through v2 with
+a client holding exactly `paths:read`, `paths:write`,
+`published-courses:read`, `courses:read` and `domains:read`. It used
+throwaway paths and four throwaway courses made with the v1 key, every one
+published hidden on the staging domain only, and all deleted afterwards.
+Every course, published course, path, published path and path item on both
+domains, read through both v1 and v2, was snapshotted before and diffed
+after; nothing moved.
+
+**Unpublishing a path deletes the path.** `DELETE /v2/published-paths/{id}`
+returned 204, and then the path itself read 404 in v1 and v2, though its id
+differed from the published path's. That happened twice, on paths
+published on one domain; a path on several domains is untested. The other
+way round holds too: `DELETE /v2/paths/{id}` on a published path removes
+its published path. Both are hard deletes. So Syncjar must never unpublish
+a path to take it out of sight: `is_hidden` does that, and
+`push:published-settings` writes it.
+
+Reads:
+
+- **Paths, published paths and path items have the same ids in v1 and
+  v2**, every one of each. A path item also has the same id in
+  `GET /v1/paths/{id}/path-items` and in a published path's item list.
+- **v1's `GET /domains/{d}/published-paths/{id}/path-items` carries
+  `order`** and `published_course: { id, course_id, slug }`; it is
+  `GET /paths/{id}/path-items`, which `pull:paths` reads, that has none.
+  v2's `GET /v2/published-paths/{id}/path-items/` carries `order` and a
+  `published_course` relationship. All 155 items in the catalog had the
+  same order and published course in both.
+- On 15 of 20 published paths, the path's id equals the published path's.
+
+Writes, each read back through v2 and v1:
+
+- **`POST /v2/paths/` with only `title`** returned 200 with a per-row
+  result: the path, with defaults (`course_name_singular: "Course"`, empty
+  descriptions). It is on no domain, and v1's `GET /paths/{id}` reads it.
+- **`POST /v2/published-paths/`** with `slug`, `is_hidden: true` and
+  `path` and `domain` relationships (the domain by its v2 id, from
+  `GET /v2/domains/`) returned 200; it read back hidden, with that slug.
+  **A slug without a hyphen is accepted for a path**, unlike a course's.
+- **On a path with no visible course, v1's `offer.registration_open` is
+  false while v2's `registration_status` reads `OPEN`.** v2 reports the
+  setting; v1 reports the outcome (see "a path with no visible course" in
+  "Settings writes").
+- **v2's bulk writes answer per row**: 200 when every row succeeds, 207
+  when any fails, each row with `status` and, if it failed, an `error`
+  with `code`, `source.pointer` (such as `/data/0/attributes/order`) and
+  `detail`. A failed PATCH row names the item's id; a failed POST row has
+  only its index. Every failure below wrote nothing.
+- **Refusals**, each a 207 failed row:
+  - a second publish of a path on a domain: `already_published`, "This
+    path is already published, or was published to this domain before."
+    After an unpublish it is moot, since the path is gone;
+  - a slug another path holds on the domain: `validation_error`, "This slug
+    is already used on the domain." It was free again at once after its
+    path was unpublished;
+  - **an item at an order another item holds**, on add or on a single
+    move: `validation_error`, "Another item of this path already has this
+    order.";
+  - **a course already in the path**: `already_in_path`.
+- **Items**: three added in one POST at orders 10, 20, 30 read back as
+  sent, in both APIs.
+- **Reordering**: a PATCH moving one item changed only its `order`; its id
+  and the other items stayed. **A swap of two items in one PATCH
+  succeeded**, although each row's new order was held by the other row at
+  the time: the uniqueness check applies to the request as a whole. So a
+  reorder needs no temporary order if it goes in one request.
+- **Removing**: `DELETE …/path-items/{item_id}` returned 204, and the bulk
+  `DELETE …/path-items/` 200 with `status: deleted` per row. The other
+  items stayed, and the course stayed published. A path with no items is
+  allowed.
+- **A client without `paths:write` gets a 403** `permission_denied` on a
+  path write.
+- The experiments were 36 requests in about 20 seconds.
+
+**Learners (Phase 0 step 6)**, checked on 2026-12-03 by the maintainer as
+the learner, on a throwaway path of three throwaway courses on the staging
+domain. The learner registered for the path, finished course A and half of
+B, and left C untouched. Between steps the path enrollment and the course
+enrollments were read through v1 and v2:
+
+- **Registering for a path makes no course enrollments.** Each course's
+  enrollment appeared when the learner opened it, A's with `source:
+  self-enrolled` and B's with `source: purchased`, though the path is free.
+  v1's `published-path-enrollments` record has no progress or completion
+  field at all.
+- **A reorder (C, A, B, one PATCH) changed only the order.** The signed-out
+  path page showed the new order at once, the dashboard's path progress
+  stayed at 33%, and every enrollment read back byte for byte the same.
+  "Resume" on the path still went to B, the course last in, not to C.
+- **A removal of B, half done,** left B's enrollment byte for byte the same:
+  active, in progress, on the dashboard at 50%, its lessons opening with
+  their ticks. The dashboard's path progress went from 33% to 50%, so it
+  counts completed courses out of the courses the path holds now, and a
+  half-done course counts for nothing.
+- **Adding B back** returned the path to 33%, and **the new item had B's
+  old path-item id**, as a republished course keeps its published-course id.
+- **A hidden course is left off the path's page** for a signed-out visitor,
+  though it is in the path. Signed in, this organisation's theme shows the
+  path's status and "Resume" but no course list, so this was seen signed
+  out only.
+- **Unexplained:** the dashboard listed the path enrollment with a
+  "Completed" date of the day it began, at 33% and later 50%.
+- Deleting the courses afterwards, with the learner's enrollments in them,
+  returned 204. `GET /v2/enrollments/?filter[course.id]=` then listed none.
+
+So a removal costs a learner nothing in the course, but it recounts every
+enrolled learner's path. That can complete the path for someone who had
+finished the rest; whether that sends a notice or a certificate is untested.
+`push:path-items` keeps typed confirmation for removals for that reason.
+
+Not established: a path on more than one domain; and whether a course published on another
+domain can be added (not tried, since it would write a reference to a live
+course). `push:path-items` refuses one before writing.
+
+`push:path-items` (Phase 2) is built on this, in `#lib/push/path-items.mjs`.
+On 2026-12-03 it ran against a throwaway path and four throwaway courses,
+all hidden on the staging domain, through the client with the five scopes
+above. The same snapshot, through v2, was identical after:
+
+- Three adds in one POST, the courses named by course id, course directory
+  and published-course id. A swap, a third move and an add in one run: one
+  PATCH, then one POST. A removal, typed. Each read back clean.
+- **A PATCH row that lands has `status: succeeded`**, as a POST row does;
+  a DELETE row has `deleted`.
+- A `pull:paths` afterwards left the written-back `published-items.json`
+  byte for byte as it was.
+- Refused before writing, as planned: a move to the order of an item the
+  same run removes, and a removal with no terminal, `--force` or not.
+
+`push:create-path` (Phase 3) is its own v2 command, in
+`#lib/push/path-create.mjs`, because `push:create` and `push:paths` are
+v1 and its reads are `push:path-items`' (`#lib/push/path-catalog.mjs`).
+Tested on 2026-12-03 the same way, with three throwaway courses:
+
+- A path created, published hidden and given two courses in one run, each
+  step read back. `push:path-items` then found it in sync, `push:paths`
+  wrote the short description the create left out, and `pull:paths` left
+  its `published.json` and `published-items.json` unchanged.
+- A path created on no domain.
+- **A rollback**: one course was unpublished while the run waited at its
+  prompt. The items POST was a 207, that row `not_found` ("No published
+  course with this id in this organization", at `/data/1`). The run
+  deleted the path, which read 404, and restored `details.json`. The
+  snapshot, which did not leave that path's id out, was identical.
 
 ## Quiz writes: what the API does, as opposed to what the spec says
 
@@ -719,7 +990,7 @@ Skilljar holds quizzes that `push:quizzes`' own rules reject: empty
 descriptions, `LINEAR_SCALE` questions on feedback forms, `MULTIPLE_ANSWER`
 survey questions with no correct answer, empty "Untitled Quiz" shells. A pull
 writes them faithfully. From #25 until the fix, every pulled file was
-validated before anything was compared, so 26 such files, none edited, made
+validated before anything was compared, so a few dozen such files, none edited, made
 every run without `--file` fail with "Nothing was written".
 
 So `src/lib/push/quiz-select.mjs` ties validation to writes:
@@ -780,7 +1051,7 @@ upstream at all, so that line is telling you nothing about how current it is.
 
 The same applies to the **course content repo** — `push` reads content from
 `COURSE_CONTENT_PATH`, so its branch is what decides what lands in Skilljar.
-The branch guard in `sync-local-to-skilljar.mjs` checks *which* branch that repo
+The branch guard `push` uses (`src/lib/branch-guard.mjs`) checks *which* branch that repo
 is on, but not whether it is up to date, so a stale local `dev` still overwrites.
 
 ### Clones predating the 2026-09 history rewrite are on orphaned commits
@@ -806,11 +1077,12 @@ Delete this section once every working clone is known to postdate the rewrite.
 
 ## The user export used to be silently partial (fixed)
 
-`sync-users.mjs` skipped users whose per-user cache file already existed without
-adding them to `processed`, and `processed` was what got written to
-`user-progress.json` — the file `export-users-to-csv.mjs` reads. So every re-run
+`sync:users` (`src/commands/sync/users.mjs`) skipped users whose per-user cache
+file already existed without adding them to `processed`, and `processed` was
+what got written to `user-progress.json` — the file `export:users`
+(`src/commands/export/users.mjs`) reads. So every re-run
 produced a CSV covering only the users fetched that run. In this repo it had
-degraded to 36 of 1,764 users, a 2% export that looked like a clean result.
+degraded to about 2% of users, an export that looked like a clean result.
 
 `user-progress.json` is now built by reading every per-user file back off disk
 (`readAllCachedUsers`), so it is complete regardless of how many partial or

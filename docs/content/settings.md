@@ -83,6 +83,123 @@ link for everyone else; without it, hiding only unlists.
 [`check:visibility`]({{ site.baseurl }}{% link checks/visibility.md %}) shows
 what the combination means for each group.
 
+## Lesson order
+
+`push:lesson-order` makes each course's lesson order in Skilljar match the
+`order` of each lesson in its `lessons-meta.json`. To reorder, edit those
+numbers and run it:
+
+```bash
+syncjar push:lesson-order --dry-run          # show each move and the writes it takes
+syncjar push:lesson-order                    # reorder, asking once
+syncjar push:lesson-order --course <dir-or-id>
+syncjar push:lesson-order --force            # without asking
+```
+
+- An order is a whole number above 0. Lessons are usually numbered 10, 20,
+  30, so one can move between two others without renumbering the rest.
+- Two lessons in a course can't share an order, counting lessons waiting
+  for [`push:create`]({{ site.baseurl }}{% link content/pushing.md %}#creating-courses-lessons-and-content-items-pushcreate).
+  A clash is refused before anything is written.
+- Skilljar refuses an order another lesson holds, so the writes are made in
+  an order where each goes to a free value. A swap or rotation first moves
+  one lesson to a temporary order above every other: swapping two lessons
+  takes three writes.
+- Learners see the new order at once, sections included: a lesson belongs
+  to the section above it. Whether learners' progress is affected has not
+  been tested.
+- Afterwards each course's lessons are read back, and the run fails if a
+  lesson isn't at its order or anything else about it changed.
+- If a write fails, the run stops, possibly with a lesson at a temporary
+  order. Run it again to finish: it plans from the orders Skilljar holds.
+- Lesson directories keep their names, number prefix included; only the
+  `order` field counts.
+- Without a terminal to answer the prompt, nothing is written unless you
+  pass `--force`.
+
+## Path items
+
+`push:path-items` makes each published path's courses, and their order,
+match its `published-items.json`, which
+[`pull:paths`]({{ site.baseurl }}{% link content/pulling.md %}#learning-paths-pullpaths)
+writes. It uses API v2, so it needs a v2 client rather than the API key;
+see [Configuration]({{ site.baseurl }}{% link configuration.md %}#which-commands-need-which)
+for its scopes.
+
+```bash
+syncjar push:path-items --dry-run                 # show every move, add and removal
+syncjar push:path-items                           # write, asking once
+syncjar push:path-items --path <dir-or-id>        # repeatable
+syncjar push:path-items --domain courses.example.com
+syncjar push:path-items --force                   # moves and adds without asking
+```
+
+Edit a domain's list in the file:
+
+- **To reorder**, change the `order` numbers. Every move on a path goes in
+  one request, so a swap needs no temporary order.
+- **To add a course**, add an entry with an `order` and no `id`, naming the
+  course by `published_course_id`, `course_id` or `course_dir`, the course's
+  directory under `COURSE_CONTENT_PATH`:
+
+  ```json
+  { "order": 40, "course_dir": "Container-basics" }
+  ```
+
+  The course must already be published on that domain. Once it's added,
+  the item's id and the rest of the entry are written back to the file, in
+  the form `pull:paths` writes.
+- **To remove a course**, delete its entry. An empty list removes every
+  course from the path on that domain. A domain the file doesn't list is
+  left alone.
+
+Before anything is written, the run refuses:
+
+- an item the path doesn't hold in Skilljar (pull to reconcile);
+- an entry whose `published_course_id` differs from the item's: an item's
+  course can't be changed, so remove it and add the course again instead;
+- a course listed twice, or already in the path under another item;
+- two items at one order;
+- a course that isn't published on that domain, or whose course was deleted;
+- a path that isn't published on a domain the file names. Publishing is not
+  this command's job.
+
+Removals go last, so a run that fails partway has added before it has
+taken anything away. Until then a removed course still holds its order, so
+a move or add to that order is refused: use another order, or remove the
+course in one run and reuse its order in the next.
+
+What learners enrolled in the path see, tested with one learner on one theme:
+
+- **A reorder** changes only the order the path shows. Learners keep their
+  progress in every course, and the path's progress stays the same. The
+  path's "Resume" goes on taking them to the course they were last in, not
+  to the new first course.
+- **A removal** leaves the learner's enrollment and progress in that course
+  as they were: it's still on their dashboard, and its lessons still open.
+  But the path's progress is recounted without it: it counts the completed
+  courses out of the courses the path holds now.
+- **Adding the course back** brings the path's progress back, and gives the
+  item the id it had before.
+
+{: .warning }
+Because a removal recounts every enrolled learner's path progress, it can
+complete the path for a learner who finished every other course. Whether
+that sends a completion notice or issues a certificate is untested. So a run
+that removes anything asks you to type `remove <count>`, even with
+`--force`, and without a terminal it writes nothing. A run that would leave a
+path with no visible course on a domain warns first, because that closes the
+path's registration there.
+
+A hidden course stays off the path's page too, for signed-out visitors,
+even though it's still in the path.
+
+Afterwards each published path is read back, and the run fails if an item
+isn't where the file says or anything else about it changed. If a write
+fails, the run stops. Run it again to finish: it plans from what Skilljar
+holds. It never unpublishes a path, because in Skilljar that deletes the
+path.
+
 ## What isn't pushed, and why
 
 Some settings are left out on purpose:
@@ -94,7 +211,8 @@ Some settings are left out on purpose:
   dashboard.
 - **Slugs.** They're writable, but a change breaks every link to the course
   or path.
-- **Lesson order.** Reordering is a different job from flipping a setting.
+- **Lesson order, in `push:lesson-settings`.** Reordering is a different job
+  from flipping a setting, so it has [its own command](#lesson-order).
 - **Settings that are the same on every course**, such as
   `registration_required`.
   [`check:settings`]({{ site.baseurl }}{% link checks/settings.md %}) reports

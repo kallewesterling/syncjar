@@ -40,12 +40,13 @@ It's your local **Skilljar workspace**: Write content, test changes, see diffs, 
 │       ├── lessons-meta.json
 │       └── lessons/
 │           └── <lesson-slug>/
-│               └── content-<content_item_id>.html
+│               └── <header>-<content_item_id>.html
 │
 ├── local-skilljar-paths/
 │   └── <path-title>/
 │       ├── details.json             # The learning path itself
 │       ├── path-items.json          # Its member courses
+│       ├── published-items.json     # Per-domain courses, in running order
 │       └── published.json           # Per-domain slugs
 │
 ├── local-skilljar-quizzes/
@@ -61,7 +62,7 @@ It's your local **Skilljar workspace**: Write content, test changes, see diffs, 
 ├── src/
 │   ├── commands/                    # One file per npm script; runs on import
 │   │   ├── pull/                    # pull (index.mjs), pull:slugs, pull:paths
-│   │   ├── push/                    # push (index.mjs), push:quizzes, push:course-settings
+│   │   ├── push/                    # push (index.mjs), push:create, push:quizzes, push:course-settings
 │   │   ├── export/                  # export:plaintext, :users, :metrics, :students
 │   │   ├── check/                   # check:links, check:membership
 │   │   ├── group/                   # group:audit, :revoke, :add, :remove, :domains
@@ -152,10 +153,14 @@ next `syncjar update` replaces. The preview commands (`serve`,
 | `npm run pull:paths` | Pull learning paths, their member courses, and their per-domain slugs |
 | `npm run pull:paths -- --path <query>` | Pull a single path (partial match on directory name or title) |
 | `npm run push` | Push local edits back to Skilljar (with diffs + prompts) |
+| `npm run push:create` | Create new courses, lessons and HTML content items from local records with no id, and publish a course hidden with `--publish` |
 | `npm run push:quizzes` | Create quizzes from `quiz-new-*.json` files, and push edits to pulled `quiz-<id>.json` files |
 | `npm run push:course-settings` | Push course settings (sequential navigation, course-time display, labels) from each `details.json` |
 | `npm run push:paths` | Push path titles, descriptions, header and item naming from each path's `details.json` |
 | `npm run push:lesson-settings` | Push lesson `optional`, description and tooltip from `lessons-meta.json` |
+| `npm run push:lesson-order` | Push each course's lesson order from `lessons-meta.json` |
+| `npm run push:create-path -- --path <dir> [--publish <domain> --slug <slug>]` | Create a path from a directory with no id, optionally published hidden with its first courses (API v2; always asks) |
+| `npm run push:path-items` | Push each published path's courses and their order from `published-items.json` (API v2; removals always need typed confirmation) |
 | `npm run push:published-settings` | Push per-domain `hidden` and group visibility from `published.json` |
 | `npm run check:settings` | Report courses and paths whose settings differ from the rest (read-only) |
 | `npm run check:drift -- [--since <date or ref>] [--course <query>] [--json]` | List lessons and courses edited in the Skilljar dashboard since the last pull; exits 2 if any were (read-only, API v2) |
@@ -575,13 +580,14 @@ allow.
 ## 🧭 Learning Paths
 
 Skilljar models a learning path much like a course, so `npm run pull:paths`
-mirrors the same three objects per path into `local-skilljar-paths/<path>/`:
+mirrors these files per path into `local-skilljar-paths/<path>/`:
 
 | File | Source | Contents |
 |---|---|---|
 | `details.json` | `GET /paths` | The path itself, verbatim: title, descriptions, promo image, item count |
 | `path-items.json` | `GET /paths/{id}/path-items` | Its member courses, verbatim |
 | `published.json` | `GET /domains/{domain}/published-paths` | Per-domain slug, publish id, and hidden flag |
+| `published-items.json` | `GET /domains/{domain}/published-paths/{id}/path-items` | Per-domain courses in running order, with each course's directory |
 
 Directory naming follows the same id-not-title rule as courses, for the same
 reason — see the section above.
@@ -609,7 +615,8 @@ Two caveats worth knowing before you build anything on the output:
 
 - **`path-items.json` is membership, not a running order.** The API returns no
   order field, and the order it does return is not display order. The file
-  preserves API order and claims nothing more.
+  preserves API order and claims nothing more. `published-items.json` has
+  the running order, per domain.
 - **A path id belongs to one domain on some instances and several on others.**
   `published.json` is keyed by domain either way, so it represents both without
   assuming. If your instance has separate path objects per domain, note that
@@ -621,7 +628,7 @@ titles, descriptions and item naming have their own command,
 
 ## 🔁 Sync Local Edits Back to Skilljar
 
-After editing any content file in `local-skilljar/<course>/lessons/<lesson>/content-<content_item_id>.html`, run:
+After editing any content file in `local-skilljar/<course>/lessons/<lesson>/` (named `<header>-<content_item_id>.html`, or `content-<content_item_id>.html` for an item with no header), run:
 
 ```bash
 npm run push
@@ -696,6 +703,12 @@ changed fields, and a read-back that exits 1 if anything else moved.
   from this version on, so rerun them first. Until then a file without the
   field has no opinion about it. Slugs are in the same file and are never
   written.
+- Lesson order has its own command, `npm run push:lesson-order`, because
+  two lessons can't share an order and its writes have to be sequenced.
+- A path's courses and their order have their own command too,
+  `npm run push:path-items`, from each path's `published-items.json`. It
+  uses API v2, and a run that removes a course from a path always asks for
+  the count to be typed.
 - **Hiding a path's last visible course closes registration on that path.**
   `push:published-settings` warns before the prompt when a run would do that.
 
@@ -896,8 +909,8 @@ outright — no requests for it at all — when **both**:
 The second is free: `push` already fetches the whole catalogue in one request,
 and the timestamp comes with it.
 
-In practice that is the difference between scanning 66 courses and scanning
-the one or two you actually edited:
+In practice that is the difference between scanning every course and
+scanning the one or two you actually edited:
 
 ```
 Scanning 66 course(s)…
@@ -976,8 +989,7 @@ parallel. The **apply** then walks that list, shows each diff and prompts.
 
 So you see the whole change list before the first prompt, rather than having
 prompts surface one at a time over the length of the run. Scanning the full
-catalogue — 66 courses, 649 lessons, 822 content items — takes about 80
-seconds.
+catalogue of a few dozen courses takes about 80 seconds.
 
 If Skilljar starts throttling (the client prints a retry notice and backs
 off), lower `--concurrency`. Narrowing the scan with `--course` or `--lesson`

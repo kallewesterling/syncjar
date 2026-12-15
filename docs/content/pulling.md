@@ -28,13 +28,22 @@ Each course is written to `COURSE_CONTENT_PATH` (default `local-skilljar/`):
 ├── lessons-meta.json      # its lessons, in order, with their content items
 └── lessons/
     └── <lesson>/
-        └── content-<content_item_id>.html
+        └── <header>-<content_item_id>.html
 ```
 
-Every HTML content item becomes its own file. Items that aren't HTML, such
+Every HTML content item becomes its own file, named after the item's header
+(`Overview-<content_item_id>.html`), or `content-<content_item_id>.html` when
+it has none. Items that aren't HTML, such
 as quizzes, assets and ratings, have no file. They are listed under
 `non_html_items` in `lessons-meta.json`, so tools that read the files can
 rely on every entry in `content_items` having one.
+
+An HTML file that matches no item in Skilljar stays, with `"id": null` in
+`lessons-meta.json`. A pull also keeps lessons and items you've added for
+[`push:create`]({{ site.baseurl }}{% link content/pushing.md %}#creating-courses-lessons-and-content-items-pushcreate)
+that haven't been created yet. Lessons with no `id` stay in the file and
+keep their directory names, and new items keep their `header`. A course
+directory whose `details.json` has no `id` is left alone entirely.
 
 ### Quizzes
 
@@ -82,8 +91,8 @@ fails if any is missing or out of date.
 
 ## Learning paths: `pull:paths`
 
-A learning path is modelled much like a course, so `pull:paths` writes the
-same three kinds of file per path to `PATH_CONTENT_PATH` (default
+A learning path is modelled much like a course, so `pull:paths` writes
+these files per path to `PATH_CONTENT_PATH` (default
 `local-skilljar-paths/`):
 
 | File | Contents |
@@ -91,6 +100,7 @@ same three kinds of file per path to `PATH_CONTENT_PATH` (default
 | `details.json` | The path itself: title, descriptions, promo image, item count |
 | `path-items.json` | Its member courses |
 | `published.json` | Per-domain slug, published id and visibility flags |
+| `published-items.json` | Per-domain courses, in the order learners see them |
 
 ```bash
 syncjar pull:paths                         # every path
@@ -99,14 +109,39 @@ syncjar pull:paths --dry-run
 syncjar pull:paths --check                 # CI: non-zero if any file is stale
 ```
 
-`published.json` needs to know which domains to ask about, from
-`SKILLJAR_DOMAINS` or `--domain`. With neither, the other two files are still
-written, and the run says it skipped `published.json`.
+`published.json` and `published-items.json` need to know which domains to
+ask about, from `SKILLJAR_DOMAINS` or `--domain`. With neither, the other
+two files are still written, and the run says it skipped `published.json`.
 
-Two things to know before you build on these files:
+A path's courses are set per domain, on its published path, so
+`published-items.json` lists them per domain, sorted by `order`:
+
+```json
+{
+  "path_id": "<path id>",
+  "domains": {
+    "courses.example.com": [
+      { "id": "<item id>", "order": 10, "published_course_id": "<id>", "course_id": "<id>", "course_dir": "Container-basics" }
+    ]
+  }
+}
+```
+
+- `published_course_id` is the course's published id on that domain, which
+  is what the path points at. `course_id` is the course itself.
+- `course_dir` is the course's directory under `COURSE_CONTENT_PATH`, or
+  `null` when that isn't set or the course isn't in the tree.
+- The file has no timestamp, so a pull rewrites it only when something
+  changed.
+- [`push:path-items`]({{ site.baseurl }}{% link content/settings.md %}#path-items)
+  pushes edits to it back: new order numbers, entries added without an
+  `id`, and entries deleted.
+
+Three things to know before you build on these files:
 
 - **`path-items.json` is membership, not running order.** The API returns no
-  order field, and the order it does return isn't the display order.
+  order field, and the order it does return isn't the display order. Use
+  `published-items.json` for the order.
 - **A path id can belong to one domain or several**, depending on the
   organisation. `published.json` is keyed by domain either way. If your
   organisation has a separate path per domain, two path ids can share a slug.

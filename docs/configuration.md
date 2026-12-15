@@ -69,9 +69,9 @@ Skilljar's API reference covers both, including how to get credentials:
 ### Which commands need which
 
 **v1 API key (`SKILLJAR_API_KEY`):**
-`pull`, `pull:slugs`, `pull:paths`, `push`, `push:quizzes`,
+`pull`, `pull:slugs`, `pull:paths`, `push`, `push:create`, `push:quizzes`,
 `push:course-settings`, `push:paths`, `push:lesson-settings`,
-`push:published-settings`, `check:settings`, `check:membership`,
+`push:lesson-order`, `push:published-settings`, `check:settings`, `check:membership`,
 `export:students`, `sync:users`, `group:audit`, `group:revoke`, and
 `build:preview`, which runs `pull`.
 
@@ -87,6 +87,7 @@ Skilljar's API reference covers both, including how to get credentials:
 | `export:enrollments` | `enrollments:read`, `published-courses:read`, `courses:read`, `students:read`, `analytics:read`, plus `domains:read` with `--domain` |
 | `check:drift` | `audit:read`, `lessons:read`, `courses:read` |
 | `check:visibility` | `domains:read`, `student-groups:read`, `published-courses:read`, `paths:read` |
+| `push:create-path`, `push:path-items` | `paths:read`, `paths:write`, `published-courses:read`, `courses:read`, `domains:read` |
 
 **Neither:** `generate:courses`, `serve`, `check:links`,
 `export:plaintext`, and `export:users` and `export:metrics`, which read what
@@ -98,6 +99,14 @@ removing members, it lets a client rename groups, rewrite their auto-add
 email domains, change which courses they can see, and delete them. Syncjar's
 own commands do none of that except `group:domains`, but anyone holding the
 credentials can call the API directly. Say so when you hand one out.
+
+{: .warning }
+`paths:write` is broader than a path's courses, too. It also covers every
+field of a path and a published path, deleting paths, and a published
+path's visibility, labels and tags. Unpublishing a path deletes it.
+`push:path-items` adds, moves and removes items only, and
+`push:create-path` creates and publishes a path, deleting it again only if
+its own run fails.
 
 ### Checking a client: `whoami`
 

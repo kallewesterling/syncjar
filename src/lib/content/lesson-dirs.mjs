@@ -7,9 +7,9 @@
  * sync creates a second directory whenever an editor rewords or re-cases a
  * lesson title upstream, and the old one is never cleaned up. Two directories
  * that differ only in case also collide on a case-insensitive filesystem,
- * which is the macOS default — this is exactly how the courses repo ended up
- * with 508 duplicate lesson-directory pairs (fixed there in a one-time
- * cleanup; see chainguard-dev/courses tools/dedupe-lesson-dirs.mjs).
+ * which is the macOS default — this is exactly how one content repository
+ * ended up with hundreds of duplicate lesson-directory pairs (fixed there in
+ * a one-time cleanup).
  *
  * So the id decides the directory, same as at the course level. Unlike
  * course ids, a lesson's id -> slug history doesn't need a directory scan to
@@ -51,10 +51,12 @@ export async function readLessonDirIndex(courseDir) {
   if (!Array.isArray(meta)) return { byId, takenLower };
 
   for (const lesson of meta) {
-    if (typeof lesson?.id !== 'string' || !lesson.id) continue;
     if (typeof lesson?.slug !== 'string' || !lesson.slug) continue;
-    byId.set(lesson.id, lesson.slug);
+    // A lesson written locally for push:create has no id yet, but its
+    // directory is taken all the same.
     takenLower.set(lesson.slug.toLowerCase(), lesson.slug);
+    if (typeof lesson?.id !== 'string' || !lesson.id) continue;
+    byId.set(lesson.id, lesson.slug);
   }
 
   return { byId, takenLower };

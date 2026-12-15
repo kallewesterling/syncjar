@@ -30,10 +30,14 @@ and *none* runs locally.
 | [`pull:slugs`]({{ site.baseurl }}{% link content/pulling.md %}#slugs-pullslugs) | Per-domain slugs and visibility flags to `published.json` | no | v1 |
 | [`pull:paths`]({{ site.baseurl }}{% link content/pulling.md %}#learning-paths-pullpaths) | Learning paths to files | no | v1 |
 | [`push`]({{ site.baseurl }}{% link content/pushing.md %}) | Course titles, lesson titles and HTML content items | yes, with prompts | v1 |
+| [`push:create`]({{ site.baseurl }}{% link content/pushing.md %}#creating-courses-lessons-and-content-items-pushcreate) | New courses, lessons and HTML content items, and, with `--publish <domain> --slug <slug>`, a course published hidden on that domain | yes, one prompt per course | v1 |
 | [`push:quizzes`]({{ site.baseurl }}{% link content/quizzes.md %}) | New quizzes, and edits to pulled ones | yes, with prompts | v1 |
 | [`push:course-settings`]({{ site.baseurl }}{% link content/settings.md %}#course-settings) | Course settings from `details.json` | yes, one prompt | v1 |
 | [`push:paths`]({{ site.baseurl }}{% link content/settings.md %}#path-details-lesson-settings-and-visibility) | Path details from `details.json` | yes, one prompt | v1 |
 | [`push:lesson-settings`]({{ site.baseurl }}{% link content/settings.md %}#path-details-lesson-settings-and-visibility) | Lesson settings from `lessons-meta.json` | yes, one prompt | v1 |
+| [`push:lesson-order`]({{ site.baseurl }}{% link content/settings.md %}#lesson-order) | Lesson order from `lessons-meta.json` | yes, one prompt | v1 |
+| [`push:create-path`]({{ site.baseurl }}{% link content/pushing.md %}#creating-paths-pushcreate-path) | A new path, and with `--publish <domain> --slug <slug>`, published hidden on that domain with its first courses | yes, always asks | v2 |
+| [`push:path-items`]({{ site.baseurl }}{% link content/settings.md %}#path-items) | Each published path's courses and their order, from `published-items.json` | yes, one prompt; removals always typed | v2 |
 | [`push:published-settings`]({{ site.baseurl }}{% link content/settings.md %}#path-details-lesson-settings-and-visibility) | `hidden` and strict enforcement from `published.json` | yes, one prompt | v1 |
 
 ## Preview (from a clone only)
