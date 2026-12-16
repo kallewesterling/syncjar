@@ -106,8 +106,8 @@ throwaway objects in late 2026. Skilljar may change any of it.
 ## What v2 doesn't cover yet
 
 Compared against the v2 specification on 2026-12-15. These are why Syncjar's
-content commands still use the v1 key, and they have been raised with
-Skilljar.
+content commands still use the v1 key. Skilljar support confirmed each gap on
+2026-12-16 and passed them to their product team, with no roadmap date.
 
 - **Course fields:** v2's course record has no `labels`, and neither has the
   course-time display settings (`display_course_and_lesson_time`,
@@ -117,17 +117,37 @@ Skilljar.
   `time_seconds` or `search_keywords`.
 - **Content items:** there is no content-item endpoint. A lesson read carries
   its items, which the specification doesn't mention, and a lesson `PATCH`
-  takes a `content_items` array. Whether that replaces every item, quizzes
-  included, is untested.
-- **Published courses:** no `registration_required`, and registration is
-  reported as a setting (`registration_status`) where v1 reports the outcome
-  (`offer.registration_open`). The two disagree on a path with no visible
-  course.
+  takes a `content_items` array. See "Lesson `content_items` in v2" below:
+  that array replaces the lesson's whole item list.
+- **Published courses:** no `registration_required`; v2 has `open_access`,
+  its inverse (registration is required when `open_access` is false).
+  Registration is reported as a setting (`registration_status`) where v1
+  reports the outcome (`offer.registration_open`), and v2 has no equivalent
+  of the outcome. The two disagree on a path with no visible course.
 - **Path items:** v2 lists the courses of a *published* path only. A path on
   no domain has no item list in v2; v1's `GET /paths/{id}/path-items` has
   one.
-- **Groups and progress:** a group's members can't be listed (see below), and
-  there is no per-student course progress.
+- **Groups and progress:** a group's members can't be listed (see below).
+  Enrollments carry each course's progress status, completion date, score
+  and success status, but there is no per-lesson progress like v1's
+  `GET /users/{id}/published-courses/{id}/lessons`.
+
+## Lesson `content_items` in v2
+
+As described by Skilljar support on 2026-12-16. Not yet tested against
+throwaway objects, so read back after any write that relies on it.
+
+- **The array is the full list.** A lesson `PATCH` with `content_items`
+  updates each item that carries its `id`, creates each item without one,
+  and orders them as the array does.
+- **Any item left out is deleted**, quizzes included, along with rating and
+  flashcard blocks. An empty array deletes every item. A partial list is
+  therefore destructive: always send the complete list.
+- **Leaving `content_items` out of the request** leaves the items untouched.
+- **Modular lessons only**, with at most 15 items, one quiz and one rating.
+
+This is also the only way v2 removes a content item, since v1 has no
+`DELETE` for them.
 
 ## Groups (v2)
 

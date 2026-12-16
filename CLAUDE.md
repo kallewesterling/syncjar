@@ -351,6 +351,16 @@ v1's `offer.registration_open`, which v2 reports differently. The two pushes
 need the throwaway-object test first.
 `docs/api-notes.md` ("What v2 doesn't cover yet") lists the gaps publicly.
 
+**If a content push ever moves to v2, `content_items` is written whole.**
+Skilljar support confirmed on 2026-12-16 that a v2 lesson `PATCH` treats the
+array as the lesson's complete item list: items without an `id` are created,
+and every existing item left out is deleted, quizzes included. Today every
+content write goes through v1's per-item `/lessons/{id}/content-items/{id}`,
+so nothing is at risk. A v2 version must send every item (re-read just
+before the write, like `group:domains` does for `rule_email_domains`) or
+leave the field out, never a diff. See `docs/api-notes.md` ("Lesson
+`content_items` in v2").
+
 ## lessons-meta.json: `content_items` means files
 
 Every entry in a lesson's `content_items` names an HTML file, and every
